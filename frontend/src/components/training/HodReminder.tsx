@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { BellRing, Copy, Download, Mail, X } from "lucide-react";
+import { BellRing, Copy, Download, Eye, Mail, X } from "lucide-react";
 import { differenceInCalendarDays, format } from "date-fns";
 
 export interface HodReminderRow {
@@ -62,25 +62,88 @@ function plainEmail(g: HodGroup) {
   ].join("\n");
 }
 
+function daysOver(iso: string) {
+  return differenceInCalendarDays(new Date(), new Date(iso));
+}
+
+/** Badge colours by how late it is: red 90+ days, orange 30+, amber 1+, green not yet overdue. */
+function badge(iso: string) {
+  const d = daysOver(iso);
+  const [bg, fg] =
+    d >= 90 ? ["#fee2e2", "#b91c1c"] : d >= 30 ? ["#ffedd5", "#c2410c"] : d > 0 ? ["#fef3c7", "#a16207"] : ["#d1fae5", "#047857"];
+  return `<span style="display:inline-block;background:${bg};color:${fg};font-size:12px;font-weight:bold;padding:3px 10px;border-radius:12px;white-space:nowrap">${overdue(iso)}</span>`;
+}
+
+/** A designed email (inline styles and tables only, so Outlook keeps the layout when pasted). */
 function htmlEmail(g: HodGroup) {
-  const cell = 'style="border:1px solid #d1d5db;padding:6px 10px;font-size:13px"';
-  const head = 'style="border:1px solid #d1d5db;padding:6px 10px;font-size:13px;background:#f3f4f6;text-align:left"';
-  const rows = g.rows
-    .map(
-      (r, i) =>
-        `<tr><td ${cell}>${i + 1}</td><td ${cell}>${escapeHtml(r.staffName)}</td><td ${cell}>${escapeHtml(r.staffNo)}</td>` +
-        `<td ${cell}>${escapeHtml(r.trainingTitle)}</td><td ${cell}>${fmt(r.periodEnd)}</td>` +
-        `<td ${cell} style="color:#b91c1c">${overdue(r.periodEnd)}</td></tr>`,
-    )
+  const teal = "#1d8e72";
+  const font = "font-family:Segoe UI,Arial,sans-serif";
+  const n = g.rows.length;
+
+  const byStaff = new Map<string, HodReminderRow[]>();
+  for (const r of g.rows) {
+    if (!byStaff.has(r.staffNo)) byStaff.set(r.staffNo, []);
+    byStaff.get(r.staffNo)!.push(r);
+  }
+  const staff = [...byStaff.values()]
+    .map((list) => [...list].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd)))
+    .sort((a, b) => a[0].periodEnd.localeCompare(b[0].periodEnd));
+  const oldest = Math.max(...g.rows.map((r) => daysOver(r.periodEnd)));
+  const oldestColor = oldest >= 90 ? "#b91c1c" : oldest >= 30 ? "#c2410c" : "#a16207";
+
+  const th = `style="${font};font-size:11px;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;text-align:left;padding:10px 12px;border-bottom:2px solid #e5e7eb"`;
+  const td = `style="${font};font-size:13px;color:#374151;padding:10px 12px;border-bottom:1px solid #f1f5f9;vertical-align:top"`;
+  let no = 0;
+  const body = staff
+    .map((list) => {
+      const head =
+        `<tr><td colspan="4" style="${font};background:#f0fdf9;padding:9px 12px;border-bottom:1px solid #d1fae5">` +
+        `<b style="color:#111827;font-size:13px">${escapeHtml(list[0].staffName)}</b> ` +
+        `<span style="color:#6b7280;font-size:12px">&middot; ${escapeHtml(list[0].staffNo)} &middot; ${list.length} training${list.length === 1 ? "" : "s"}</span></td></tr>`;
+      const rows = list
+        .map(
+          (r) =>
+            `<tr><td ${td} width="28">${++no}</td><td ${td}>${escapeHtml(r.trainingTitle)}</td>` +
+            `<td ${td} width="100" nowrap>${fmt(r.periodEnd)}</td><td ${td} width="130">${badge(r.periodEnd)}</td></tr>`,
+        )
+        .join("");
+      return head + rows;
+    })
     .join("");
+
+  const stat = (value: string, label: string, color: string) =>
+    `<td width="33%" style="padding:0 6px"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:10px">` +
+    `<tr><td style="${font};padding:12px 14px"><div style="font-size:22px;font-weight:bold;color:${color}">${value}</div>` +
+    `<div style="font-size:12px;color:#6b7280">${label}</div></td></tr></table></td>`;
+
   return (
-    `<div style="font-family:Arial,sans-serif;font-size:14px">` +
-    `<p>Dear ${escapeHtml(g.name)},</p>` +
-    `<p>This is a friendly reminder that the following PME (Performance Monitoring Evaluation) ${g.rows.length === 1 ? "is" : "are"} due and waiting for your evaluation in LDMS:</p>` +
-    `<table style="border-collapse:collapse"><tr><th ${head}>No.</th><th ${head}>Staff</th><th ${head}>Staff No.</th>` +
-    `<th ${head}>Training</th><th ${head}>Period End</th><th ${head}>Status</th></tr>${rows}</table>` +
-    `<p>Please log in to LDMS &gt; Training Records &gt; PME to complete ${g.rows.length === 1 ? "it" : "them"}: ` +
-    `<a href="${link()}">${link()}</a></p><p>Thank you.</p></div>`
+    `<table width="640" cellpadding="0" cellspacing="0" style="${font};max-width:640px;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;background:#ffffff">` +
+    `<tr><td style="background:${teal};padding:20px 24px">` +
+    `<div style="${font};color:#ccfbf1;font-size:11px;letter-spacing:1.5px;font-weight:bold">TAMCO &middot; LEARNING &amp; DEVELOPMENT</div>` +
+    `<div style="${font};color:#ffffff;font-size:22px;font-weight:bold;margin-top:4px">PME Evaluation Reminder</div>` +
+    `<div style="${font};color:#ccfbf1;font-size:13px;margin-top:2px">Performance Monitoring Evaluation &middot; ${format(new Date(), "d MMMM yyyy")}</div>` +
+    `</td></tr>` +
+    `<tr><td style="padding:22px 24px 6px 24px;${font};font-size:14px;color:#111827">` +
+    `<p style="margin:0 0 10px 0">Dear <b>${escapeHtml(g.name)}</b>,</p>` +
+    `<p style="margin:0;color:#374151;line-height:1.5">Your team members have completed their training, and their PME ${n === 1 ? "is" : "are"} now waiting for your evaluation in LDMS. ` +
+    `It only takes a few minutes per staff, and it shows whether each training really improved their work.</p>` +
+    `</td></tr>` +
+    `<tr><td style="padding:16px 18px"><table width="100%" cellpadding="0" cellspacing="0"><tr>` +
+    stat(String(n), "PME waiting for you", "#111827") +
+    stat(String(staff.length), "staff involved", "#111827") +
+    stat(oldest > 0 ? `${oldest} days` : "Due now", "oldest overdue", oldestColor) +
+    `</tr></table></td></tr>` +
+    `<tr><td style="padding:4px 24px 8px 24px"><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">` +
+    `<tr><th ${th}>No.</th><th ${th}>Training</th><th ${th}>Period End</th><th ${th}>Status</th></tr>${body}</table></td></tr>` +
+    `<tr><td align="center" style="padding:18px 24px 8px 24px"><table cellpadding="0" cellspacing="0"><tr>` +
+    `<td style="background:${teal};border-radius:8px"><a href="${link()}" style="${font};display:inline-block;padding:12px 26px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">Evaluate now in LDMS &rarr;</a></td>` +
+    `</tr></table>` +
+    `<div style="${font};font-size:12px;color:#6b7280;margin-top:8px">LDMS &rsaquo; Training Records &rsaquo; PME</div></td></tr>` +
+    `<tr><td style="padding:16px 24px 22px 24px;${font};font-size:14px;color:#374151">Thank you for your support.</td></tr>` +
+    `<tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:12px 24px;${font};font-size:11px;color:#9ca3af">` +
+    `Status colours: <span style="color:#b91c1c">red</span> 90+ days overdue &middot; <span style="color:#c2410c">orange</span> 30+ days &middot; ` +
+    `<span style="color:#a16207">amber</span> under 30 days. Prepared from TAMCO LDMS.</td></tr>` +
+    `</table>`
   );
 }
 
@@ -101,6 +164,7 @@ async function copyRich(html: string, text: string) {
 export function HodReminder({ rows }: { rows: HodReminderRow[] }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [preview, setPreview] = useState<HodGroup | null>(null);
 
   const groups = useMemo(() => {
     const map = new Map<string, HodGroup>();
@@ -121,17 +185,10 @@ export function HodReminder({ rows }: { rows: HodReminderRow[] }) {
   }
 
   async function email(g: HodGroup) {
-    // Copy the formatted table too: Outlook can't receive a table through a mailto link.
+    // A mailto link can only carry plain text, so the designed email goes on the clipboard for Ctrl+V.
     await copyRich(htmlEmail(g), plainEmail(g));
-    const to = g.email ?? "";
-    let url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject(g))}&body=${encodeURIComponent(plainEmail(g))}`;
-    if (url.length > 1800) {
-      url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject(g))}`;
-      setNote(`The list for ${g.name} is long, so it was copied instead. Press Ctrl+V in the email body.`);
-    } else {
-      setNote(`Email opened for ${g.name}. For a neater table, delete the text and press Ctrl+V (also copied).`);
-    }
-    window.location.href = url;
+    setNote(`Outlook is opening for ${g.name}. The designed email is copied: click in the email body and press Ctrl+V.`);
+    window.location.href = `mailto:${encodeURIComponent(g.email ?? "")}?subject=${encodeURIComponent(subject(g))}`;
   }
 
   async function download() {
@@ -197,8 +254,9 @@ export function HodReminder({ rows }: { rows: HodReminderRow[] }) {
             <div>
               <h4 className="text-sm font-semibold text-text-primary">Remind HODs</h4>
               <p className="text-xs text-text-muted">
-                {groups.length} HOD(s) with {rows.length} due PME(s). <b>Email</b> opens Outlook with the list;{" "}
-                <b>Copy</b> copies the email with a table to paste anywhere (Outlook, Teams, WhatsApp).
+                {groups.length} HOD(s) with {rows.length} due PME(s). <b>Preview</b> shows the email.{" "}
+                <b>Email</b> opens Outlook with the HOD and subject filled in, then press <b>Ctrl+V</b> in the body to
+                paste the designed email. <b>Copy</b> copies it to paste anywhere (Outlook, Teams).
               </p>
             </div>
             <div className="flex gap-2 shrink-0">
@@ -228,6 +286,9 @@ export function HodReminder({ rows }: { rows: HodReminderRow[] }) {
                   {g.rows.length} due
                 </span>
                 <div className="flex gap-2">
+                  <button type="button" onClick={() => setPreview(g)} className={btn}>
+                    <Eye size={14} /> Preview
+                  </button>
                   <button type="button" onClick={() => copy(g)} className={btn}>
                     <Copy size={14} /> Copy
                   </button>
@@ -241,6 +302,47 @@ export function HodReminder({ rows }: { rows: HodReminderRow[] }) {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setPreview(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Email preview for ${preview.name}`}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-2xl bg-surface shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-text-muted">To: {preview.email ?? "(no email in LDMS)"}</p>
+                <p className="text-sm font-semibold text-text-primary truncate">{subject(preview)}</p>
+              </div>
+              <button type="button" onClick={() => copy(preview)} className={btn}>
+                <Copy size={14} /> Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => email(preview)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary-dark hover:bg-primary px-2.5 py-1.5 text-xs font-medium text-white"
+              >
+                <Mail size={14} /> Email
+              </button>
+              <button type="button" onClick={() => setPreview(null)} className={btn} aria-label="Close preview">
+                <X size={14} />
+              </button>
+            </div>
+            {note && <p className="mx-4 mt-3 text-xs text-primary-dark bg-primary/10 rounded-lg px-3 py-2">{note}</p>}
+            <iframe
+              title="Email preview"
+              srcDoc={`<body style="margin:0;padding:16px;background:#f3f4f6">${htmlEmail(preview)}</body>`}
+              className="min-h-[60vh] w-full flex-1 rounded-b-2xl"
+            />
           </div>
         </div>
       )}
