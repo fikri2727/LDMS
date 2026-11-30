@@ -260,3 +260,32 @@ def test_apply_only_ticked_and_edited(admin_client, db):
     assert db.get(EmployeeMaster, a.staff_no).full_name == "WRONG NAME"
     p = upload(admin_client, "preview", xlsx(rows)).json()
     assert p["updates"] == [] and [n["staffNo"] for n in p["newStaff"]] == ["990003"]
+
+
+def test_correct_supervisor_department_gender(admin_client, db):
+    import json
+
+    a, b, c = pick_staff(db)
+    other_dept = db.query(Department).filter(Department.id != a.department_id).order_by(Department.id).first()
+    third = db.query(Department).filter(Department.id.notin_([a.department_id, other_dept.id])).order_by(Department.id).first()
+    rows = [row_for(a, Department=other_dept.name, Gender="F" if a.gender.value == "MALE" else "M",
+                    **{"Supervisor Employee Number": int(c.staff_no)})]
+    p = upload(admin_client, "preview", xlsx(rows)).json()
+    assert third.name in p["departments"]
+    keys = {ch["key"] for u in p["updates"] for ch in u["changes"]}
+    assert {"department", "gender", "supervisor"} <= keys
+
+    def apply(edit):
+        return admin_client.post("/api/employee-master/apply", data={"decisions": json.dumps({"edit": edit})},
+                                 files={"file": ("m.xlsx", xlsx(rows))})
+
+    assert "not in LDMS" in apply({f"{a.staff_no}|department": "NO SUCH DEPT"}).json()["detail"]
+    assert "not in LDMS" in apply({f"{a.staff_no}|supervisor": "999999"}).json()["detail"]
+    assert "own supervisor" in apply({f"{a.staff_no}|supervisor": a.staff_no}).json()["detail"]
+    old_gender = a.gender
+    r = apply({f"{a.staff_no}|department": third.name.lower(), f"{a.staff_no}|supervisor": b.staff_no,
+               f"{a.staff_no}|gender": old_gender.value.title()})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert a.department_id == third.id and a.hod_id == third.hod_user_id
+    assert a.supervisor_id == b.id and a.gender == old_gender

@@ -25,6 +25,8 @@ export interface MasterPreview {
   resign: { staffNo: string; staffName: string; changes: MasterChange[] }[];
   onlyInLdms: number;
   warnings: string[];
+  /** LDMS's departments, for correcting a department in the preview. */
+  departments?: string[];
 }
 
 /** What uploading this employee report would change. Saves nothing. */

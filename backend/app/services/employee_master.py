@@ -337,13 +337,52 @@ def build_plan(db: Session, rows: list[dict], uploader: User) -> Plan:
     return plan
 
 
-# Fields HR can correct in the preview before applying (the others can only be ticked or unticked).
-EDITABLE_FIELDS = ("staff_name", "email", "nationality")
+# Every LDMS field the upload changes can be corrected in the preview before applying.
+EDITABLE_FIELDS = tuple(SYNCED_FIELDS)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-def apply_decisions(plan: Plan, decisions: dict | None) -> Plan:
-    """HR's choices in the preview: unticked changes and new staff are left out, and edited values
+def _edited(db: Session, no: str, key: str, raw, old, extra):
+    """Turn HR's corrected value into what LDMS stores. Returns (new value, extra) like build_plan."""
+    v = _squash(raw)
+    if key == "staff_name":
+        if not v:
+            raise bad(f"{no}: the name can't be blank.")
+        return v.upper(), None
+    if key == "email":
+        if v and not EMAIL_RE.match(v):
+            raise bad(f'{no}: "{v}" is not a valid email address.')
+        return (v.lower() or None), None
+    if key == "nationality":
+        return (v or None), None
+    if key == "gender":
+        g = {"MALE": "MALE", "M": "MALE", "FEMALE": "FEMALE", "F": "FEMALE"}.get(v.upper())
+        if not g:
+            raise bad(f"{no}: Gender must be Male or Female.")
+        return g, None
+    if key == "status":
+        st = {"ACTIVE": "ACTIVE", "RESIGNED": "RESIGN", "RESIGN": "RESIGN"}.get(v.upper())
+        if not st:
+            raise bad(f"{no}: Status must be Active or Resigned.")
+        return st, (extra if isinstance(extra, datetime) else None)
+    if key == "department":
+        d = next((d for d in db.scalars(select(Department)).all() if _squash(d.name).upper() == v.upper()), None)
+        if d is None:
+            raise bad(f'{no}: department "{v}" is not in LDMS. Pick one from the list.')
+        return d.name, d
+    if key == "supervisor":
+        sup_no = normalize_employee_no(v)
+        sup = db.scalar(select(User).where(User.staff_no == sup_no))
+        if sup is None:
+            raise bad(f"{no}: supervisor {v} is not in LDMS.")
+        if sup.staff_no == no:
+            raise bad(f"{no}: a staff member can't be their own supervisor.")
+        return sup.staff_no, sup
+    return v or None, extra
+
+
+def apply_decisions(db: Session, plan: Plan, decisions: dict | None) -> Plan:
+    """HR's choices in the preview: unticked changes and new staff are left out, and corrected values
     replace the master's for LDMS only (the master keeps the file's value, so the next upload won't
     ask again). Keys are "staffNo|field" for changes and the staff number for new staff."""
     if not decisions:
@@ -360,20 +399,10 @@ def apply_decisions(plan: Plan, decisions: dict | None) -> Plan:
             if k in skip:
                 continue
             if k in edit and key in EDITABLE_FIELDS:
-                v = _squash(edit[k])
-                if key == "staff_name":
-                    if not v:
-                        raise bad(f"{no}: the name can't be blank.")
-                    v = v.upper()
-                elif key == "email":
-                    if v and not EMAIL_RE.match(v):
-                        raise bad(f'{no}: "{v}" is not a valid email address.')
-                    v = v.lower() or None
-                else:
-                    v = v or None
-                if (v or "") == (old or ""):
-                    continue  # edited back to what LDMS already has
-                new = v
+                new, extra = _edited(db, no, key, edit[k], old, extra)
+                same = (_squash(new).casefold() == _squash(old).casefold()) if key != "email" else (new or "") == (old or "")
+                if same:
+                    continue  # corrected back to what LDMS already has
             kept.append((key, old, new, extra))
         if kept:
             updates.append({**x, "changes": kept})

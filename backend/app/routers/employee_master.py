@@ -9,7 +9,7 @@ from sqlalchemy.orm import joinedload
 
 from app.deps import DB, require
 from app.forms import Form, bad, ffile, fstr
-from app.models import EmployeeMaster, EmployeeMasterImport, User
+from app.models import Department, EmployeeMaster, EmployeeMasterImport, User
 from app.rbac import can_manage_master
 from app.serialize import value
 from app.services.employee_master import (
@@ -80,7 +80,9 @@ async def _plan(form, db, session):
 async def preview(form: Form, db: DB, session: MasterAdmin):
     """What an upload would change. Writes nothing."""
     plan, _ = await _plan(form, db, session)
-    return plan_summary(plan)
+    # LDMS's departments, so a corrected department can be picked from the list.
+    departments = sorted(d.name for d in db.scalars(select(Department)).all())
+    return plan_summary(plan) | {"departments": departments}
 
 
 @router.post("/apply")
@@ -91,4 +93,4 @@ async def apply(form: Form, db: DB, session: MasterAdmin):
         decisions = json.loads(raw) if raw else None
     except ValueError:
         raise bad("Your choices could not be read. Check the file again and retry.")
-    return apply_plan(db, apply_decisions(plan, decisions), session, name)
+    return apply_plan(db, apply_decisions(db, plan, decisions), session, name)

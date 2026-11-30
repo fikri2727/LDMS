@@ -23,6 +23,46 @@ interface Choices {
 
 const keyOf = (staffNo: string, field: string) => `${staffNo}|${field}`;
 
+/** The value LDMS will get, edited in place: a list for Gender and Status, suggestions for Department. */
+function ValueEditor({
+  field,
+  label,
+  value,
+  edited,
+  onChange,
+}: {
+  field: string;
+  label: string;
+  value: string;
+  edited: boolean;
+  onChange: (v: string) => void;
+}) {
+  const cls = `w-full min-w-40 rounded-lg border px-2 py-1 text-xs font-medium ${
+    edited ? "border-amber-400 bg-amber-50 text-amber-900" : "border-border text-primary-dark"
+  }`;
+  if (field === "gender" || field === "status") {
+    const opts = field === "gender" ? ["Male", "Female"] : ["Active", "Resigned"];
+    return (
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={cls}>
+        {opts.map((o) => (
+          <option key={o}>{o}</option>
+        ))}
+      </select>
+    );
+  }
+  return (
+    <input
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      list={field === "department" ? "master-departments" : undefined}
+      inputMode={field === "supervisor" ? "numeric" : undefined}
+      placeholder={field === "supervisor" ? "Staff no." : undefined}
+      className={cls}
+    />
+  );
+}
+
 function Changes({
   preview,
   choices,
@@ -66,8 +106,8 @@ function Changes({
         <div>
           <p className="text-sm font-semibold text-text-primary">LDMS staff to update ({preview.updates.length})</p>
           <p className="text-xs text-text-muted">
-            {ticked} of {allKeys.length} changes ticked. Untick to keep what LDMS has now. You can correct Name, Email and
-            Nationality before applying.
+            {ticked} of {allKeys.length} changes ticked. Untick to keep what LDMS has now, or click a value in the last column
+            to correct it before applying (Supervisor by staff number).
           </p>
         </div>
         <input
@@ -77,6 +117,11 @@ function Changes({
           className="rounded-lg border border-border px-2 py-1 text-xs w-56"
         />
       </div>
+      <datalist id="master-departments">
+        {(preview.departments ?? []).map((d) => (
+          <option key={d} value={d} />
+        ))}
+      </datalist>
       <div className="max-h-96 overflow-auto rounded-xl border border-border">
         <table className="w-full text-xs">
           <thead className="sticky top-0 z-10 bg-gray-50 text-left text-text-muted">
@@ -126,15 +171,14 @@ function Changes({
                     <td className="px-3 py-1.5 align-top">
                       {!on ? (
                         <span className="line-through break-all">{c.to}</span>
-                      ) : c.editable ? (
+                      ) : (
                         <div className="flex items-center gap-1.5">
-                          <input
+                          <ValueEditor
+                            field={c.key}
+                            label={`${c.field} for ${u.staffName}`}
                             value={edited ? choices.edit[k] : (c.to ?? "")}
-                            onChange={(e) => setChoices({ ...choices, edit: { ...choices.edit, [k]: e.target.value } })}
-                            aria-label={`${c.field} for ${u.staffName}`}
-                            className={`w-full min-w-48 rounded-lg border px-2 py-1 text-xs font-medium ${
-                              edited ? "border-amber-400 bg-amber-50 text-amber-900" : "border-border text-primary-dark"
-                            }`}
+                            edited={edited}
+                            onChange={(v) => setChoices({ ...choices, edit: { ...choices.edit, [k]: v } })}
                           />
                           {edited && (
                             <button
@@ -150,8 +194,6 @@ function Changes({
                             </button>
                           )}
                         </div>
-                      ) : (
-                        <span className="font-medium text-primary-dark break-all">{c.to}</span>
                       )}
                     </td>
                   </tr>
