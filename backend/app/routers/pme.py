@@ -39,7 +39,7 @@ def pme_list(db: DB, user: CurrentUser):
             "myPmes": [],
             "completed": [],
             "allRecords": ser(db.scalars(select(Pme).order_by(Pme.created_at.desc()).limit(100)).all()),
-            "dueWaiting": ser(waiting, {"training": True, "supervisor": ("id", "staffNo", "staffName")})
+            "dueWaiting": ser(waiting, {"training": True, "supervisor": ("id", "staffNo", "staffName", "email")})
             if can_evaluate_on_behalf(user)
             else [],
         }

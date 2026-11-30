@@ -8,6 +8,7 @@ import { CollapsibleSection } from "@/components/training/CollapsibleSection";
 import { PmeGroupedTable } from "@/components/training/PmeGroupedTable";
 import { PendingPmeTable } from "@/components/training/PendingPmeTable";
 import { PmeCompletedTable } from "@/components/training/PmeCompletedTable";
+import { HodReminder } from "@/components/training/HodReminder";
 
 export default async function PmeListPage() {
   const session = await requireSession();
@@ -18,7 +19,7 @@ export default async function PmeListPage() {
     myPmes: (Pme & { training: Training })[];
     completed: Pme[];
     allRecords: Pme[];
-    dueWaiting: (Pme & { training: Training; supervisor: StaffOption | null })[];
+    dueWaiting: (Pme & { training: Training; supervisor: (StaffOption & { email?: string | null }) | null })[];
   }>("/api/pme");
 
   const toPendingRow = (p: Pme & { training: Training; supervisor?: StaffOption | null }) => {
@@ -37,6 +38,11 @@ export default async function PmeListPage() {
   };
   const pending = myPmes.map(toPendingRow);
   const waitingRows = dueWaiting.map(toPendingRow);
+  const reminderRows = dueWaiting.map((p) => ({
+    ...toPendingRow(p),
+    hodNo: p.supervisor?.staffNo ?? null,
+    hodEmail: p.supervisor?.email ?? null,
+  }));
 
   const completedRows = completed.map((r) => ({
     id: r.id,
@@ -111,6 +117,7 @@ export default async function PmeListPage() {
               <p className="text-xs text-text-muted mb-3">
                 You can evaluate these on the HOD&apos;s behalf. &quot;Evaluated By&quot; will still show the HOD.
               </p>
+              <HodReminder rows={reminderRows} />
               <PendingPmeTable rows={waitingRows} showHod emptyLabel="No PMEs are waiting on a HOD." />
             </CollapsibleSection>
           )}
