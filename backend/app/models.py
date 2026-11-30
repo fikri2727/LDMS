@@ -742,3 +742,66 @@ class EmployeeMasterImport(Base):
     summary: Mapped[dict | None] = mapped_column(JSON)
 
     uploaded_by: Mapped[User | None] = relationship()
+
+
+# ---------- Performance Appraisal ----------
+
+
+class AppraisalCycle(Base):
+    """One appraisal year. HR opens it; when CLOSED everything is read-only."""
+
+    __tablename__ = "AppraisalCycle"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, unique=True)
+    status: Mapped[str] = mapped_column(Text, default="OPEN")
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+
+
+class Appraisal(Base):
+    __tablename__ = "Appraisal"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cycle_id: Mapped[int] = mapped_column("cycleId", ForeignKey("AppraisalCycle.id", ondelete="CASCADE"))
+    employee_no: Mapped[str] = mapped_column("employeeNo", Text)
+    type: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="draft")
+    data: Mapped[dict] = mapped_column(JSON)
+    handled: Mapped[dict] = mapped_column(JSON, default=dict)
+    score_total: Mapped[float | None] = mapped_column("scoreTotal", Float)
+    rating_n: Mapped[int | None] = mapped_column("ratingN", Integer)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+    approved_at: Mapped[datetime | None] = mapped_column("approvedAt", DateTime)
+
+    cycle: Mapped[AppraisalCycle] = relationship()
+    events: Mapped[list["AppraisalEvent"]] = relationship(order_by="AppraisalEvent.id")
+
+
+class AppraisalEvent(Base):
+    __tablename__ = "AppraisalEvent"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    appraisal_id: Mapped[int] = mapped_column("appraisalId", ForeignKey("Appraisal.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), default=utcnow)
+    by_no: Mapped[str] = mapped_column("byNo", Text)
+    action: Mapped[str] = mapped_column(Text)
+    verb: Mapped[str] = mapped_column(Text)
+    from_status: Mapped[str | None] = mapped_column("fromStatus", Text)
+    to_status: Mapped[str | None] = mapped_column("toStatus", Text)
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class AppraisalPeer(Base):
+    """A colleague an employee chose for peer feedback, and that colleague's answers."""
+
+    __tablename__ = "AppraisalPeer"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cycle_id: Mapped[int] = mapped_column("cycleId", ForeignKey("AppraisalCycle.id", ondelete="CASCADE"))
+    employee_no: Mapped[str] = mapped_column("employeeNo", Text)
+    peer_no: Mapped[str] = mapped_column("peerNo", Text)
+    answers: Mapped[dict | None] = mapped_column(JSON)
+    submitted_at: Mapped[datetime | None] = mapped_column("submittedAt", DateTime)
+    created_at: Mapped[datetime] = created_at_col()

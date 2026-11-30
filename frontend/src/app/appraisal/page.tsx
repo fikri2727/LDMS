@@ -1,0 +1,244 @@
+import Link from "next/link";
+import { BarChart3, ClipboardCheck } from "lucide-react";
+import { api } from "@/lib/api";
+import { fmt } from "@/lib/appraisal";
+import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
+import { SectionHead, StaffTable, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { TeamTable } from "@/components/appraisal/TeamTable";
+
+interface Home {
+  cycle: { year: number; status: string; open: boolean } | null;
+  hr: boolean;
+  masterEmpty: boolean;
+  me: { no: string; name: string; pos?: string; grade?: string; union?: boolean };
+  mine:
+    | null
+    | { none: true; reason: string }
+    | (StaffRow & { none: false; type: string });
+  team: StaffRow[];
+  division: StaffRow[];
+  peerRequests: { no: string; name: string; pos: string; dept: string; done: boolean }[];
+  myPeers: PeerItem[];
+  peerMax: number;
+  peerMinManagers: number;
+}
+
+const NEXT_TEXT: Record<string, (m: StaffRow) => string> = {
+  none: () => "Start by writing your goals.",
+  draft: () => "Fill in every part of your appraisal, then send it to your appraiser to review.",
+  appraiser: (m) => `${m.appraiserName} is reviewing your appraisal.`,
+  hod: (m) => `${m.hodName} will discuss your appraisal with you, then approve it. You can still add your comment.`,
+  done: () => "Your appraisal is complete.",
+};
+
+export default async function AppraisalHome() {
+  const h = await api.get<Home>("/api/appraisal/home");
+  const year = h.cycle?.year;
+
+  return (
+    <div className="space-y-10">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-primary-dark">
+            {year ? `Appraisal ${year}${h.cycle?.open ? "" : " · closed"}` : "Appraisal"}
+          </p>
+          <h1 className="text-2xl font-semibold text-text-primary">Performance Appraisal</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {h.me.name}
+            {h.me.pos ? ` · ${h.me.pos}` : ""}
+            {h.me.grade ? ` · ${h.me.grade}` : ""}
+          </p>
+        </div>
+        {h.hr && (
+          <Link
+            href="/appraisal/admin"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
+          >
+            <BarChart3 size={16} /> HR admin
+          </Link>
+        )}
+      </div>
+
+      {!h.cycle ? (
+        <div className="rounded-2xl border border-border bg-surface p-6">
+          <h2 className="text-lg font-semibold text-text-primary">The appraisal cycle has not started yet</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            HR opens the appraisal cycle. {h.hr ? "Open it from HR admin." : "You'll be able to start your appraisal then."}
+          </p>
+          {h.masterEmpty && h.hr && (
+            <p className="mt-2 text-sm text-amber-700">
+              The HR Master is empty. Upload HR&apos;s employee report in HR Master first: it decides who is appraised and who
+              their appraiser and Head of Division are.
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* My appraisal */}
+          <section>
+            {!h.mine ? (
+              <SectionHead eyebrow="My appraisal" title="No appraisal for you" text="Your staff number is not in the HR Master." />
+            ) : h.mine.none ? (
+              <SectionHead eyebrow="My appraisal" title="No appraisal for you" text={h.mine.reason} />
+            ) : (
+              <>
+                <SectionHead eyebrow={`My appraisal · ${h.mine.type} ${year}`} title={NEXT_TEXT[h.mine.status](h.mine)} />
+                <div className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-border bg-surface p-5">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                    <ClipboardCheck size={24} />
+                  </span>
+                  <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+                    <div>
+                      <dt className="text-xs text-text-muted">Status</dt>
+                      <dd className="mt-0.5">
+                        <StatusPill status={h.mine.status} turn={h.mine.turn} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-text-muted">Appraiser</dt>
+                      <dd className="mt-0.5 font-medium text-text-primary">{h.mine.appraiserName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-text-muted">Head of Division</dt>
+                      <dd className="mt-0.5 font-medium text-text-primary">{h.mine.hodName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-text-muted">Score</dt>
+                      <dd className="mt-0.5 font-medium tabular-nums text-text-primary">
+                        {h.mine.score ? `${fmt(h.mine.score.total)} · ${h.mine.score.label}` : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="flex gap-2">
+                    {h.mine.canReport && (
+                      <Link
+                        href={`/appraisal/${h.me.no}/report`}
+                        className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
+                      >
+                        Report
+                      </Link>
+                    )}
+                    <Link
+                      href={`/appraisal/${h.me.no}`}
+                      className="rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
+                    >
+                      {h.mine.status === "none" ? "Start my appraisal" : "Open my appraisal"}
+                    </Link>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
+
+          {/* Peer feedback I chose */}
+          {h.mine && !h.mine.none && (
+            <section>
+              <SectionHead
+                eyebrow="My peer feedback · not part of the score"
+                title="Choose colleagues to give you feedback"
+                text={`Pick up to ${h.peerMax} colleagues you work with, including at least ${h.peerMinManagers} managers. Each one answers 6 short questions about working with you.`}
+              />
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <PeerPicker
+                  peers={h.myPeers}
+                  canEdit={!!h.cycle.open}
+                  max={h.peerMax}
+                  minManagers={h.peerMinManagers}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Feedback others asked me for */}
+          {h.peerRequests.length > 0 && (
+            <section>
+              <SectionHead
+                eyebrow="Peer feedback"
+                title={`Feedback requests (${h.peerRequests.length})${
+                  h.peerRequests.some((p) => !p.done) ? ` · ${h.peerRequests.filter((p) => !p.done).length} waiting for you` : ""
+                }`}
+                text="These colleagues chose you to give peer feedback on their appraisal. It does not change their score."
+              />
+              <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-border">
+                    {h.peerRequests.map((p) => (
+                      <tr key={p.no} className={p.done ? "" : "bg-primary/5"}>
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-text-primary">{p.name}</p>
+                          <p className="text-xs text-text-muted">
+                            {p.no} · {p.pos}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-text-secondary">{p.dept}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${p.done ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+                          >
+                            {p.done ? "Submitted" : "Not yet given"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={`/appraisal/peer/${p.no}`}
+                            className={
+                              p.done
+                                ? "rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
+                                : "rounded-lg bg-primary-dark px-3 py-1.5 text-xs font-medium text-white hover:bg-primary"
+                            }
+                          >
+                            {p.done ? "View or change" : "Give feedback"}
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {/* As appraiser */}
+          {h.team.length > 0 && (
+            <section>
+              <SectionHead
+                eyebrow="As appraiser"
+                title={`My team (${h.team.length})`}
+                text='Your direct staff. Rows marked "Your turn" are waiting for you.'
+              />
+              <TeamTable rows={h.team} />
+            </section>
+          )}
+
+          {/* As Head of Division */}
+          {h.division.length > 0 && (
+            <section>
+              <SectionHead
+                eyebrow="As Head of Division"
+                title="Division approvals"
+                text="Appraisals in your division come here after the appraiser has reviewed them. Discuss each one with the staff member, make the last changes, then approve. Or send it back to the appraiser."
+              />
+              <StaffTable
+                rows={h.division.filter((r) => r.status === "hod")}
+                second={{ label: "Appraiser", value: (r) => r.appraiserName }}
+                empty="No appraisals are waiting for your approval."
+              />
+              <details className="mt-4">
+                <summary className="cursor-pointer text-sm font-medium text-primary-dark">
+                  Everyone in your division ({h.division.length})
+                </summary>
+                <div className="mt-3">
+                  <StaffTable
+                    rows={h.division}
+                    second={{ label: "Appraiser", value: (r) => r.appraiserName }}
+                    empty="Nobody in your division yet."
+                  />
+                </div>
+              </details>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

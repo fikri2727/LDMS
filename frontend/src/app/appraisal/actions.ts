@@ -1,0 +1,109 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { api, ApiError } from "@/lib/api";
+import type { AppraisalData } from "@/lib/appraisal";
+
+export interface ActionResult {
+  ok?: boolean;
+  error?: string;
+  errors?: string[];
+}
+
+/** The backend sends either a message or {"message", "errors": [...]} (what's still missing). */
+function fail(e: unknown): ActionResult {
+  if (e instanceof ApiError) {
+    try {
+      const j = JSON.parse(e.message);
+      if (j && Array.isArray(j.errors)) return { error: j.message, errors: j.errors };
+    } catch {}
+    return { error: e.message };
+  }
+  return { error: "Something went wrong. Check your connection and try again." };
+}
+
+export async function saveAppraisal(no: string, data: AppraisalData): Promise<ActionResult> {
+  try {
+    await api.put(`/api/appraisal/form/${encodeURIComponent(no)}`, { data });
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function appraisalStep(no: string, action: string, note: string, data: AppraisalData | null): Promise<ActionResult> {
+  try {
+    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/action`, { action, note, data });
+    revalidatePath("/appraisal");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function reopenAppraisal(no: string, note: string): Promise<ActionResult> {
+  try {
+    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/reopen`, { note });
+    revalidatePath("/appraisal");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export interface StaffHit {
+  no: string;
+  name: string;
+  pos: string;
+  grade: string;
+  dept: string;
+  manager: boolean;
+}
+
+export async function searchStaff(q: string): Promise<StaffHit[]> {
+  try {
+    return await api.get<StaffHit[]>("/api/appraisal/staff-search", { q });
+  } catch {
+    return [];
+  }
+}
+
+export async function setPeers(peers: string[]): Promise<ActionResult> {
+  try {
+    await api.put("/api/appraisal/peers", { peers });
+    revalidatePath("/appraisal");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function submitPeerFeedback(no: string, answers: Record<string, string>): Promise<ActionResult> {
+  try {
+    await api.post(`/api/appraisal/peer-form/${encodeURIComponent(no)}`, { answers });
+    revalidatePath("/appraisal");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function openCycle(year: number): Promise<ActionResult> {
+  try {
+    await api.post("/api/appraisal/admin/cycle", { year });
+    revalidatePath("/appraisal", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function closeCycle(): Promise<ActionResult> {
+  try {
+    await api.post("/api/appraisal/admin/cycle/close", {});
+    revalidatePath("/appraisal", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}

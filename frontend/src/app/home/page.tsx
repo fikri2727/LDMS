@@ -16,7 +16,6 @@ interface Tile {
 /** After login: one screen to pick HR Master, LDMS or Appraisal. One login for all three. */
 export default async function PortalHome() {
   const session = await requireSession();
-  const appraisalUrl = process.env.NEXT_PUBLIC_APPRAISAL_URL || null;
 
   const tiles: Tile[] = [
     ...(canManageMaster(session)
@@ -39,12 +38,11 @@ export default async function PortalHome() {
       tone: "bg-primary/10 text-primary-dark",
     },
     {
-      href: appraisalUrl,
+      href: "/appraisal",
       title: "Appraisal",
-      text: "Yearly performance appraisal, using the same employee master.",
+      text: "Yearly performance appraisal: your goals, your team's reviews and approvals, peer feedback.",
       icon: ClipboardCheck,
       tone: "bg-emerald-50 text-emerald-700",
-      badge: appraisalUrl ? undefined : "Coming soon",
     },
   ];
 
