@@ -107,15 +107,12 @@ export default async function PmeListPage() {
       {viewAll && (
         <>
           {canEvaluateOnBehalf(session) && (
-            <>
-              <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-1">
-                Due — Waiting on HOD ({waitingRows.length})
-              </h3>
+            <CollapsibleSection title={`Due — Waiting on HOD (${waitingRows.length})`} defaultOpen={false}>
               <p className="text-xs text-text-muted mb-3">
                 You can evaluate these on the HOD&apos;s behalf. &quot;Evaluated By&quot; will still show the HOD.
               </p>
               <PendingPmeTable rows={waitingRows} showHod emptyLabel="No PMEs are waiting on a HOD." />
-            </>
+            </CollapsibleSection>
           )}
 
           <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3">
