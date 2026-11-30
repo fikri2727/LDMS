@@ -5,6 +5,9 @@ import { api, ApiError } from "@/lib/api";
 
 export interface MasterChange {
   field: string;
+  /** Internal field name, e.g. "email": used with the staff number to tick or edit this change. */
+  key: string;
+  editable: boolean;
   from: string | null;
   to: string | null;
 }

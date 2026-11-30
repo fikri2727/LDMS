@@ -1,5 +1,6 @@
 """Employee Master Data: HR uploads the employee report; LDMS follows it (see services/employee_master.py)."""
 
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -7,11 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from app.deps import DB, require
-from app.forms import Form, bad, ffile
+from app.forms import Form, bad, ffile, fstr
 from app.models import EmployeeMaster, EmployeeMasterImport, User
 from app.rbac import can_manage_master
 from app.serialize import value
 from app.services.employee_master import (
+    apply_decisions,
     apply_plan,
     build_plan,
     parse_master_excel,
@@ -84,4 +86,9 @@ async def preview(form: Form, db: DB, session: MasterAdmin):
 @router.post("/apply")
 async def apply(form: Form, db: DB, session: MasterAdmin):
     plan, name = await _plan(form, db, session)
-    return apply_plan(db, plan, session, name)
+    raw = fstr(form, "decisions")
+    try:
+        decisions = json.loads(raw) if raw else None
+    except ValueError:
+        raise bad("Your choices could not be read. Check the file again and retry.")
+    return apply_plan(db, apply_decisions(plan, decisions), session, name)

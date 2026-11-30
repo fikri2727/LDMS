@@ -221,3 +221,42 @@ def test_hr_master_access_tick(client, staff_user, db):
     db.commit()
     assert client.get("/api/employee-master").status_code == 200
     assert client.get("/api/auth/me").json()["permissions"]["canManageMaster"] is True
+
+
+def test_apply_only_ticked_and_edited(admin_client, db):
+    import json
+
+    a, b, _ = pick_staff(db)
+    old_email_b = b.email
+    rows = [
+        row_for(a, **{"Full Name": "WRONG NAME", "Work Email": "personal@gmail.com"}),
+        row_for(b, **{"Work Email": "changed@tamco.com.my"}),
+        {"Employee Number": "'990003", "Full Name": "NOT ADDED", "Gender": "M", "Status": "Confirmed",
+         "Employee Status": "Permanent", "Category": "Office", "Department": "a002 - human resources"},
+    ]
+    p = upload(admin_client, "preview", xlsx(rows)).json()
+    change = next(c for u in p["updates"] if u["staffNo"] == a.staff_no for c in u["changes"] if c["key"] == "email")
+    assert change["editable"] is True
+
+    # A bad edited email is refused, and nothing is saved.
+    bad = {"edit": {f"{a.staff_no}|email": "not-an-email"}}
+    r = admin_client.post("/api/employee-master/apply", data={"decisions": json.dumps(bad)},
+                          files={"file": ("m.xlsx", xlsx(rows))})
+    assert r.status_code == 400 and "not a valid email" in r.json()["detail"]
+
+    decisions = {
+        "skip": [f"{a.staff_no}|staff_name", f"{b.staff_no}|email"],
+        "edit": {f"{a.staff_no}|email": " Fixed@TAMCO.com.my "},
+        "skipNew": ["990003"],
+    }
+    r = admin_client.post("/api/employee-master/apply", data={"decisions": json.dumps(decisions)},
+                          files={"file": ("m.xlsx", xlsx(rows))})
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    assert a.staff_name != "WRONG NAME" and a.email == "fixed@tamco.com.my"
+    assert b.email == old_email_b
+    assert db.query(User).filter_by(staff_no="990003").count() == 0
+    # The master keeps HR's values, so the next upload of the same file asks nothing again.
+    assert db.get(EmployeeMaster, a.staff_no).full_name == "WRONG NAME"
+    p = upload(admin_client, "preview", xlsx(rows)).json()
+    assert p["updates"] == [] and [n["staffNo"] for n in p["newStaff"]] == ["990003"]

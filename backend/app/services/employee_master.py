@@ -337,6 +337,51 @@ def build_plan(db: Session, rows: list[dict], uploader: User) -> Plan:
     return plan
 
 
+# Fields HR can correct in the preview before applying (the others can only be ticked or unticked).
+EDITABLE_FIELDS = ("staff_name", "email", "nationality")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def apply_decisions(plan: Plan, decisions: dict | None) -> Plan:
+    """HR's choices in the preview: unticked changes and new staff are left out, and edited values
+    replace the master's for LDMS only (the master keeps the file's value, so the next upload won't
+    ask again). Keys are "staffNo|field" for changes and the staff number for new staff."""
+    if not decisions:
+        return plan
+    skip = set(decisions.get("skip") or [])
+    edit = decisions.get("edit") or {}
+    skip_new = set(decisions.get("skipNew") or [])
+    updates = []
+    for x in plan.updates:
+        no = x["user"].staff_no
+        kept = []
+        for key, old, new, extra in x["changes"]:
+            k = f"{no}|{key}"
+            if k in skip:
+                continue
+            if k in edit and key in EDITABLE_FIELDS:
+                v = _squash(edit[k])
+                if key == "staff_name":
+                    if not v:
+                        raise bad(f"{no}: the name can't be blank.")
+                    v = v.upper()
+                elif key == "email":
+                    if v and not EMAIL_RE.match(v):
+                        raise bad(f'{no}: "{v}" is not a valid email address.')
+                    v = v.lower() or None
+                else:
+                    v = v or None
+                if (v or "") == (old or ""):
+                    continue  # edited back to what LDMS already has
+                new = v
+            kept.append((key, old, new, extra))
+        if kept:
+            updates.append({**x, "changes": kept})
+    plan.updates = updates
+    plan.new_staff = [n for n in plan.new_staff if n["row"]["employee_no"] not in skip_new]
+    return plan
+
+
 def _label(key: str, v) -> str | None:
     if v is None:
         return None
@@ -354,7 +399,7 @@ def plan_summary(plan: Plan) -> dict:
             "staffNo": x["user"].staff_no,
             "staffName": x["user"].staff_name,
             "changes": [
-                {"field": SYNCED_FIELDS[k], "from": _label(k, a), "to": _label(k, b)}
+                {"field": SYNCED_FIELDS[k], "key": k, "editable": k in EDITABLE_FIELDS, "from": _label(k, a), "to": _label(k, b)}
                 for k, a, b, _ in x["changes"]
             ],
         }
