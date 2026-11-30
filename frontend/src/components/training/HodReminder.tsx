@@ -39,8 +39,10 @@ function subject(g: HodGroup) {
   return `Reminder: ${g.rows.length} PME evaluation${g.rows.length === 1 ? "" : "s"} waiting for you in LDMS`;
 }
 
-function link() {
-  return `${window.location.origin}/training/pme`;
+/** Opens LDMS sign-in with the HOD's Staff ID filled in, then goes straight to their PME list. */
+function link(g: HodGroup) {
+  const origin = window.location.origin;
+  return g.no ? `${origin}/login?staff=${encodeURIComponent(g.no)}&next=/training/pme` : `${origin}/training/pme`;
 }
 
 function plainEmail(g: HodGroup) {
@@ -56,7 +58,7 @@ function plainEmail(g: HodGroup) {
     ...lines,
     "",
     `Please log in to LDMS > Training Records > PME to complete ${g.rows.length === 1 ? "it" : "them"}:`,
-    link(),
+    link(g),
     "",
     "Thank you.",
   ].join("\n");
@@ -136,7 +138,7 @@ function htmlEmail(g: HodGroup) {
     `<tr><td style="padding:4px 24px 8px 24px"><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">` +
     `<tr><th ${th}>No.</th><th ${th}>Training</th><th ${th}>Period End</th><th ${th}>Status</th></tr>${body}</table></td></tr>` +
     `<tr><td align="center" style="padding:18px 24px 8px 24px"><table cellpadding="0" cellspacing="0"><tr>` +
-    `<td style="background:${teal};border-radius:8px"><a href="${link()}" style="${font};display:inline-block;padding:12px 26px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">Evaluate now in LDMS &rarr;</a></td>` +
+    `<td style="background:${teal};border-radius:8px"><a href="${link(g)}" style="${font};display:inline-block;padding:12px 26px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">Evaluate now in LDMS &rarr;</a></td>` +
     `</tr></table>` +
     `<div style="${font};font-size:12px;color:#6b7280;margin-top:8px">LDMS &rsaquo; Training Records &rsaquo; PME</div></td></tr>` +
     `<tr><td style="padding:16px 24px 22px 24px;${font};font-size:14px;color:#374151">Thank you for your support.</td></tr>` +

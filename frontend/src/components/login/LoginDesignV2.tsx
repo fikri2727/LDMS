@@ -15,7 +15,7 @@ const inputClass =
 const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400";
 
 /** Option 2 — split-screen layout with an illustration; form styled like the classic TAMCO card. */
-export function LoginDesignV2() {
+export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: string } = {}) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showHelp, setShowHelp] = useState(false);
 
@@ -46,6 +46,7 @@ export function LoginDesignV2() {
           </div>
 
           <form action={formAction} className="space-y-3">
+            {next && <input type="hidden" name="next" value={next} />}
             <div>
               <label htmlFor="staffNo" className={labelClass}>
                 Staff ID
@@ -57,7 +58,8 @@ export function LoginDesignV2() {
                   name="staffNo"
                   autoComplete="username"
                   required
-                  autoFocus
+                  autoFocus={!staffNo}
+                  defaultValue={staffNo}
                   placeholder="e.g. 001234"
                   className={inputClass}
                 />
@@ -76,6 +78,7 @@ export function LoginDesignV2() {
                   type="password"
                   autoComplete="current-password"
                   required
+                  autoFocus={!!staffNo}
                   placeholder="Enter your password"
                   className={inputClass}
                 />

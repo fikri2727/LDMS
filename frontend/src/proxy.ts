@@ -20,7 +20,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!request.cookies.get(SESSION_COOKIE)) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    // Remember where they were going (e.g. a link in a reminder email), so login takes them there.
+    const login = new URL("/login", request.url);
+    if (pathname !== "/" && pathname !== "/home") login.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(login);
   }
   return NextResponse.next();
 }

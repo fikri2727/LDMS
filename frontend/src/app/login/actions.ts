@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { API_URL, SESSION_COOKIE } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 
 export interface LoginState {
   error?: string;
@@ -43,5 +44,5 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     path: "/",
   });
 
-  redirect("/home");
+  redirect(safeNext(formData.get("next")) ?? "/home");
 }
