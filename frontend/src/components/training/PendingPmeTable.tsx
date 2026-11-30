@@ -20,9 +20,25 @@ export interface PendingPmeRow {
   hodName?: string;
 }
 
-type SortKey = "staffName" | "staffNo" | "trainingTitle" | "periodStart" | "periodEnd" | "status";
+type SortKey =
+  | "no"
+  | "staffName"
+  | "staffNo"
+  | "trainingTitle"
+  | "hod"
+  | "periodStart"
+  | "periodEnd"
+  | "status"
+  | "action";
 
-const SORT_ACCESSORS: Record<SortKey, (r: PendingPmeRow) => string> = {
+/** Default order (also "No."): ready to evaluate first, oldest period first; locked ones after. */
+const defaultOrder = (a: PendingPmeRow, b: PendingPmeRow) =>
+  Number(b.due) - Number(a.due) || a.periodEnd.localeCompare(b.periodEnd);
+
+const SORT_ACCESSORS: Record<Exclude<SortKey, "no">, (r: PendingPmeRow) => string> = {
+  // "0" = Evaluate (open), "1" = locked; the period end breaks ties so the oldest comes first.
+  action: (r) => `${r.due ? 0 : 1}${r.periodEnd}`,
+  hod: (r) => r.hodName ?? "\uffff",
   staffName: (r) => r.staffName,
   staffNo: (r) => r.staffNo,
   trainingTitle: (r) => r.trainingTitle,
@@ -44,13 +60,13 @@ export function PendingPmeTable({
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   const sorted = useMemo(() => {
-    // Default: ones that can be evaluated now on top (oldest period first), locked ones after.
-    if (!sortKey)
-      return [...rows].sort(
-        (a, b) => Number(b.due) - Number(a.due) || a.periodEnd.localeCompare(b.periodEnd),
-      );
-    const accessor = SORT_ACCESSORS[sortKey];
-    const copy = [...rows].sort((a, b) => accessor(a).localeCompare(accessor(b)));
+    let copy: PendingPmeRow[];
+    if (!sortKey || sortKey === "no") {
+      copy = [...rows].sort(defaultOrder);
+    } else {
+      const accessor = SORT_ACCESSORS[sortKey];
+      copy = [...rows].sort((a, b) => accessor(a).localeCompare(accessor(b)) || defaultOrder(a, b));
+    }
     if (sortDir === "desc") copy.reverse();
     return copy;
   }, [rows, sortKey, sortDir]);
@@ -73,15 +89,17 @@ export function PendingPmeTable({
       <table className="w-full text-sm">
         <thead className="bg-gray-50 text-left text-text-muted text-xs uppercase tracking-wide">
           <tr>
-            <th className="px-4 py-3 font-medium">No.</th>
+            <SortableTh label="No." active={sortKey === "no"} dir={sortDir} onClick={() => toggleSort("no")} className="px-4 py-3" />
             <SortableTh label="Name" active={sortKey === "staffName"} dir={sortDir} onClick={() => toggleSort("staffName")} className="px-4 py-3" />
             <SortableTh label="Staff No." active={sortKey === "staffNo"} dir={sortDir} onClick={() => toggleSort("staffNo")} className="px-4 py-3" />
             <SortableTh label="Training Title" active={sortKey === "trainingTitle"} dir={sortDir} onClick={() => toggleSort("trainingTitle")} className="px-4 py-3" />
-            {showHod && <th className="px-4 py-3 font-medium">HOD / Supervisor</th>}
+            {showHod && (
+              <SortableTh label="HOD / Supervisor" active={sortKey === "hod"} dir={sortDir} onClick={() => toggleSort("hod")} className="px-4 py-3" />
+            )}
             <SortableTh label="Evaluation Period Start" active={sortKey === "periodStart"} dir={sortDir} onClick={() => toggleSort("periodStart")} className="px-4 py-3" />
             <SortableTh label="Evaluation Period End" active={sortKey === "periodEnd"} dir={sortDir} onClick={() => toggleSort("periodEnd")} className="px-4 py-3" />
             <SortableTh label="Evaluation Status" active={sortKey === "status"} dir={sortDir} onClick={() => toggleSort("status")} className="px-4 py-3" />
-            <th className="px-4 py-3 font-medium">Action</th>
+            <SortableTh label="Action" active={sortKey === "action"} dir={sortDir} onClick={() => toggleSort("action")} className="px-4 py-3" />
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
