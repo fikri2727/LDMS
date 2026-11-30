@@ -3,7 +3,8 @@ import { BarChart3, ClipboardCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmt } from "@/lib/appraisal";
 import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
-import { SectionHead, StaffTable, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { SectionHead, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { StaffTable } from "@/components/appraisal/StaffTable";
 import { TeamTable } from "@/components/appraisal/TeamTable";
 
 interface Home {
@@ -220,7 +221,7 @@ export default async function AppraisalHome() {
               />
               <StaffTable
                 rows={h.division.filter((r) => r.status === "hod")}
-                second={{ label: "Appraiser", value: (r) => r.appraiserName }}
+                second="appraiser"
                 empty="No appraisals are waiting for your approval."
               />
               <details className="mt-4">
@@ -230,7 +231,7 @@ export default async function AppraisalHome() {
                 <div className="mt-3">
                   <StaffTable
                     rows={h.division}
-                    second={{ label: "Appraiser", value: (r) => r.appraiserName }}
+                    second="appraiser"
                     empty="Nobody in your division yet."
                   />
                 </div>

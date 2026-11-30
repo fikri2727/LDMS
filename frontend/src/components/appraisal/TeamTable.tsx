@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { StaffTable, type StaffRow } from "@/components/appraisal/ui";
+import { StaffTable } from "@/components/appraisal/StaffTable";
+import type { StaffRow } from "@/components/appraisal/ui";
 import { STATUS_LABEL } from "@/lib/appraisal";
 
 /** My team, with "Everyone / Waiting for me" and counts per step. Waiting-for-me rows first. */
@@ -41,7 +42,7 @@ export function TeamTable({ rows }: { rows: StaffRow[] }) {
       </div>
       <StaffTable
         rows={shown}
-        second={{ label: "Position", value: (r) => `${r.pos}${r.grade ? ` · ${r.grade}` : ""}` }}
+        second="position"
         empty="Nothing is waiting for you."
       />
     </div>

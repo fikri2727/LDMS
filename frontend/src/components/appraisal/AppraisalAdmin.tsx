@@ -7,6 +7,7 @@ import { ArrowLeft, Download } from "lucide-react";
 import { closeCycle, openCycle } from "@/app/appraisal/actions";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 import { ScoreCell, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { STATUS_RANK, SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
 import { RATING_COLORS, RATINGS, STATUS_COLOR, STATUS_LABEL, deptSplit, fmt, fmtDate, ratingFor } from "@/lib/appraisal";
 
 export interface AdminRow extends StaffRow {
@@ -26,6 +27,7 @@ export interface AdminModel {
 const STAGES = ["done", "hod", "appraiser", "draft", "none"] as const;
 type Group = "all" | "nonunion" | "union";
 type Tab = "dash" | "dept" | "hod" | "list";
+type ListKey = "name" | "no" | "dept" | "appraiser" | "hod" | "status" | "score" | "peers" | "updated";
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
 interface Stats {
@@ -82,6 +84,8 @@ function AvgCell({ v }: { v: number | null }) {
   );
 }
 
+type GroupKey = "label" | "n" | (typeof STAGES)[number] | "prog" | "avg";
+
 function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; onPick: (k: string) => void }) {
   const [sort, setSort] = useState<"low" | "high" | "size" | "score" | "name">("low");
   const by: Record<string, (a: Stats, b: Stats) => number> = {
@@ -91,12 +95,27 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
     score: (a, b) => (b.avg ?? -1) - (a.avg ?? -1),
     name: (a, b) => a.label.localeCompare(b.label),
   };
-  const sorted = [...stats].sort(by[sort]);
+  const cols = useColumnSort<GroupKey>(["n", ...STAGES, "prog", "avg"]);
+  const sorted = sortRows([...stats].sort(by[sort]), cols.sort, {
+    label: (g) => deptSplit(g.label)[1] || g.label,
+    n: (g) => g.n,
+    ...(Object.fromEntries(STAGES.map((k) => [k, (g: Stats) => g.c[k] ?? 0])) as Record<(typeof STAGES)[number], (g: Stats) => number>),
+    prog: (g) => g.done / g.n,
+    avg: (g) => g.avg,
+  });
   return (
     <div>
       <label className="mb-3 flex items-center gap-2 text-sm text-text-secondary">
         Sort
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="rounded-lg border border-border bg-surface px-2 py-1 text-sm">
+        <select
+          value={cols.sort ? "col" : sort}
+          onChange={(e) => {
+            cols.setSort(null);
+            if (e.target.value !== "col") setSort(e.target.value as typeof sort);
+          }}
+          className="rounded-lg border border-border bg-surface px-2 py-1 text-sm"
+        >
+          {cols.sort && <option value="col">By column (click a heading)</option>}
           <option value="low">Needs attention first</option>
           <option value="high">Most complete first</option>
           <option value="size">Most staff first</option>
@@ -108,16 +127,24 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-text-muted">
             <tr>
-              <th className="px-4 py-3 font-medium">{first}</th>
-              <th className="px-3 py-3 text-right font-medium">Staff</th>
+              <SortTh k="label" sort={cols.sort} onSort={cols.toggle}>
+                {first}
+              </SortTh>
+              <SortTh k="n" sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
+                Staff
+              </SortTh>
               {STAGES.map((k) => (
-                <th key={k} className="px-3 py-3 text-right font-medium">
+                <SortTh key={k} k={k} sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
                   <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                   {STATUS_LABEL[k].replace("With Head of Division", "With HoD")}
-                </th>
+                </SortTh>
               ))}
-              <th className="px-4 py-3 font-medium">Progress</th>
-              <th className="px-4 py-3 font-medium">Avg final score</th>
+              <SortTh k="prog" sort={cols.sort} onSort={cols.toggle}>
+                Progress
+              </SortTh>
+              <SortTh k="avg" sort={cols.sort} onSort={cols.toggle}>
+                Avg final score
+              </SortTh>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -209,6 +236,18 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
       (!hod || r.hodNo === hod) &&
       (!status || r.status === status),
   );
+  const listSort = useColumnSort<ListKey>(["score", "peers", "updated"]);
+  const sortedList = sortRows(listRows, listSort.sort, {
+    name: (r) => r.name,
+    no: (r) => r.no,
+    dept: (r) => r.dept,
+    appraiser: (r) => r.appraiserName,
+    hod: (r) => r.hodName,
+    status: (r) => STATUS_RANK[r.status] ?? 0,
+    score: (r) => r.score?.total,
+    peers: (r) => (r.peersChosen ? r.peersAnswered / r.peersChosen : null),
+    updated: (r) => (r.updatedAt ? new Date(r.updatedAt).getTime() : null),
+  });
   const deptOptions = [...new Set(pool.map((r) => r.dept))].sort();
   const hodOptions = [...new Map(pool.filter((r) => r.hodNo).map((r) => [r.hodNo!, r.hodName])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
 
@@ -484,25 +523,45 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-text-muted">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Staff</th>
-                    <th className="px-4 py-3 font-medium">Department</th>
-                    <th className="px-4 py-3 font-medium">Appraiser / Head of Division</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Score</th>
-                    <th className="px-4 py-3 font-medium">Peers</th>
-                    <th className="px-4 py-3 font-medium">Updated</th>
+                    <SortTh k="name" sort={listSort.sort} onSort={listSort.toggle}>
+                      Staff
+                    </SortTh>
+                    <SortTh k="no" sort={listSort.sort} onSort={listSort.toggle}>
+                      Staff No.
+                    </SortTh>
+                    <SortTh k="dept" sort={listSort.sort} onSort={listSort.toggle}>
+                      Department
+                    </SortTh>
+                    <SortTh k="appraiser" sort={listSort.sort} onSort={listSort.toggle}>
+                      Appraiser
+                    </SortTh>
+                    <SortTh k="hod" sort={listSort.sort} onSort={listSort.toggle}>
+                      Head of Division
+                    </SortTh>
+                    <SortTh k="status" sort={listSort.sort} onSort={listSort.toggle}>
+                      Status
+                    </SortTh>
+                    <SortTh k="score" sort={listSort.sort} onSort={listSort.toggle}>
+                      Score
+                    </SortTh>
+                    <SortTh k="peers" sort={listSort.sort} onSort={listSort.toggle}>
+                      Peers
+                    </SortTh>
+                    <SortTh k="updated" sort={listSort.sort} onSort={listSort.toggle}>
+                      Updated
+                    </SortTh>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {listRows.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-6 text-center text-text-muted">
+                      <td colSpan={10} className="px-4 py-6 text-center text-text-muted">
                         No staff match these filters.
                       </td>
                     </tr>
                   )}
-                  {listRows.slice(0, 600).map((r) => (
+                  {sortedList.slice(0, 600).map((r) => (
                     <tr key={r.no} className="hover:bg-gray-50">
                       <td className="px-4 py-2.5">
                         <p className="font-medium text-text-primary">{r.name}</p>
@@ -510,14 +569,13 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                           <span className={`mr-1 rounded px-1 text-[10px] font-semibold ${r.union ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-700"}`}>
                             {r.union ? "UNION" : "NON-UNION"}
                           </span>
-                          {r.no} · {r.pos}
+                          {r.pos}
                         </p>
                       </td>
+                      <td className="px-4 py-2.5 tabular-nums text-text-secondary">{r.no}</td>
                       <td className="px-4 py-2.5 text-text-secondary">{r.dept}</td>
-                      <td className="px-4 py-2.5 text-text-secondary">
-                        {r.appraiserName}
-                        <span className="block text-xs text-text-muted">HoD: {r.hodName}</span>
-                      </td>
+                      <td className="px-4 py-2.5 text-text-secondary">{r.appraiserName}</td>
+                      <td className="px-4 py-2.5 text-text-secondary">{r.hodName}</td>
                       <td className="px-4 py-2.5">
                         <StatusPill status={r.status} />
                       </td>
