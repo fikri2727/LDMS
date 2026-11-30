@@ -44,7 +44,11 @@ export function PendingPmeTable({
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   const sorted = useMemo(() => {
-    if (!sortKey) return rows;
+    // Default: ones that can be evaluated now on top (oldest period first), locked ones after.
+    if (!sortKey)
+      return [...rows].sort(
+        (a, b) => Number(b.due) - Number(a.due) || a.periodEnd.localeCompare(b.periodEnd),
+      );
     const accessor = SORT_ACCESSORS[sortKey];
     const copy = [...rows].sort((a, b) => accessor(a).localeCompare(accessor(b)));
     if (sortDir === "desc") copy.reverse();
