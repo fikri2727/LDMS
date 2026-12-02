@@ -28,6 +28,7 @@ export default async function PmeListPage() {
       id: p.id,
       staffName: p.staffName,
       staffNo: p.staffNo,
+      department: p.department,
       trainingTitle: p.trainingTitle,
       status: p.status,
       periodStart: period.start.toISOString(),
@@ -117,9 +118,10 @@ export default async function PmeListPage() {
             <HodReminder rows={reminderRows} />
             <CollapsibleSection title={`Due — Waiting on HOD (${waitingRows.length})`} defaultOpen={false}>
               <p className="text-xs text-text-muted mb-3">
-                You can evaluate these on the HOD&apos;s behalf. &quot;Evaluated By&quot; will still show the HOD.
+                You can evaluate these on the HOD&apos;s behalf. &quot;Evaluated By&quot; will still show the HOD. Pick a
+                department or HOD to show a HOD their staff who are still waiting.
               </p>
-              <PendingPmeTable rows={waitingRows} showHod emptyLabel="No PMEs are waiting on a HOD." />
+              <PendingPmeTable rows={waitingRows} showHod showFilters emptyLabel="No PMEs are waiting on a HOD." />
             </CollapsibleSection>
             </>
           )}
