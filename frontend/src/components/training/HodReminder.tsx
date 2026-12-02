@@ -68,12 +68,25 @@ function daysOver(iso: string) {
   return differenceInCalendarDays(new Date(), new Date(iso));
 }
 
+/**
+ * Coloured text that survives pasting into Outlook. The new Outlook strips color/background from
+ * <span> styles when pasting, but keeps the old <font color> tag and table-cell backgrounds.
+ */
+function ink(text: string, color: string, style = "") {
+  return `<font color="${color}" style="color:${color};${style}">${text}</font>`;
+}
+
 /** Badge colours by how late it is: red 90+ days, orange 30+, amber 1+, green not yet overdue. */
 function badge(iso: string) {
   const d = daysOver(iso);
   const [bg, fg] =
     d >= 90 ? ["#fee2e2", "#b91c1c"] : d >= 30 ? ["#ffedd5", "#c2410c"] : d > 0 ? ["#fef3c7", "#a16207"] : ["#d1fae5", "#047857"];
-  return `<span style="display:inline-block;background:${bg};color:${fg};font-size:12px;font-weight:bold;padding:3px 10px;border-radius:12px;white-space:nowrap">${overdue(iso)}</span>`;
+  // A one-cell table: the cell keeps its background when pasted, a <span> would lose it.
+  return (
+    `<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr>` +
+    `<td bgcolor="${bg}" style="background-color:${bg};border-radius:12px;padding:3px 10px;white-space:nowrap;font-family:Segoe UI,Arial,sans-serif;font-size:12px;font-weight:bold">` +
+    `${ink(`<b>${overdue(iso)}</b>`, fg)}</td></tr></table>`
+  );
 }
 
 /** A designed email (inline styles and tables only, so Outlook keeps the layout when pasted). */
@@ -99,9 +112,10 @@ function htmlEmail(g: HodGroup) {
   const body = staff
     .map((list) => {
       const head =
-        `<tr><td colspan="4" style="${font};background:#f0fdf9;padding:9px 12px;border-bottom:1px solid #d1fae5">` +
+        `<tr><td colspan="4" bgcolor="#f0fdf9" style="${font};background-color:#f0fdf9;padding:9px 12px;border-bottom:1px solid #d1fae5">` +
         `<b style="color:#111827;font-size:13px">${escapeHtml(list[0].staffName)}</b> ` +
-        `<span style="color:#6b7280;font-size:12px">&middot; ${escapeHtml(list[0].staffNo)} &middot; ${list.length} training${list.length === 1 ? "" : "s"}</span></td></tr>`;
+        ink(`&middot; ${escapeHtml(list[0].staffNo)} &middot; ${list.length} training${list.length === 1 ? "" : "s"}`, "#6b7280", "font-size:12px") +
+        `</td></tr>`;
       const rows = list
         .map(
           (r) =>
@@ -115,15 +129,15 @@ function htmlEmail(g: HodGroup) {
 
   const stat = (value: string, label: string, color: string) =>
     `<td width="33%" style="padding:0 6px"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:10px">` +
-    `<tr><td style="${font};padding:12px 14px"><div style="font-size:22px;font-weight:bold;color:${color}">${value}</div>` +
-    `<div style="font-size:12px;color:#6b7280">${label}</div></td></tr></table></td>`;
+    `<tr><td style="${font};padding:12px 14px"><div style="font-size:22px;font-weight:bold">${ink(`<b>${value}</b>`, color)}</div>` +
+    `<div style="font-size:12px">${ink(label, "#6b7280")}</div></td></tr></table></td>`;
 
   return (
     `<table width="640" cellpadding="0" cellspacing="0" style="${font};max-width:640px;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;background:#ffffff">` +
-    `<tr><td style="background:${teal};padding:20px 24px">` +
-    `<div style="${font};color:#ccfbf1;font-size:11px;letter-spacing:1.5px;font-weight:bold">TAMCO &middot; LEARNING &amp; DEVELOPMENT</div>` +
-    `<div style="${font};color:#ffffff;font-size:22px;font-weight:bold;margin-top:4px">PME Evaluation Reminder</div>` +
-    `<div style="${font};color:#ccfbf1;font-size:13px;margin-top:2px">Performance Monitoring Evaluation &middot; ${format(new Date(), "d MMMM yyyy")}</div>` +
+    `<tr><td bgcolor="${teal}" style="background-color:${teal};padding:20px 24px">` +
+    `<div style="${font};font-size:11px;letter-spacing:1.5px;font-weight:bold">${ink("TAMCO &middot; LEARNING &amp; DEVELOPMENT", "#ccfbf1")}</div>` +
+    `<div style="${font};font-size:22px;font-weight:bold;margin-top:4px">${ink("<b>PME Evaluation Reminder</b>", "#ffffff")}</div>` +
+    `<div style="${font};font-size:13px;margin-top:2px">${ink(`Performance Monitoring Evaluation &middot; ${format(new Date(), "d MMMM yyyy")}`, "#ccfbf1")}</div>` +
     `</td></tr>` +
     `<tr><td style="padding:22px 24px 6px 24px;${font};font-size:14px;color:#111827">` +
     `<p style="margin:0 0 10px 0">Dear <b>${escapeHtml(g.name)}</b>,</p>` +
@@ -138,13 +152,14 @@ function htmlEmail(g: HodGroup) {
     `<tr><td style="padding:4px 24px 8px 24px"><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">` +
     `<tr><th ${th}>No.</th><th ${th}>Training</th><th ${th}>Period End</th><th ${th}>Status</th></tr>${body}</table></td></tr>` +
     `<tr><td align="center" style="padding:18px 24px 8px 24px"><table cellpadding="0" cellspacing="0"><tr>` +
-    `<td style="background:${teal};border-radius:8px"><a href="${link(g)}" style="${font};display:inline-block;padding:12px 26px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">Evaluate now in LDMS &rarr;</a></td>` +
+    `<td bgcolor="${teal}" style="background-color:${teal};border-radius:8px"><a href="${link(g)}" style="${font};display:inline-block;padding:12px 26px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">${ink("<b>Evaluate now in LDMS &rarr;</b>", "#ffffff")}</a></td>` +
     `</tr></table>` +
     `<div style="${font};font-size:12px;color:#6b7280;margin-top:8px">LDMS &rsaquo; Training Records &rsaquo; PME</div></td></tr>` +
     `<tr><td style="padding:16px 24px 22px 24px;${font};font-size:14px;color:#374151">Thank you for your support.</td></tr>` +
-    `<tr><td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:12px 24px;${font};font-size:11px;color:#9ca3af">` +
-    `Status colours: <span style="color:#b91c1c">red</span> 90+ days overdue &middot; <span style="color:#c2410c">orange</span> 30+ days &middot; ` +
-    `<span style="color:#a16207">amber</span> under 30 days. Prepared from TAMCO LDMS.</td></tr>` +
+    `<tr><td bgcolor="#f9fafb" style="background-color:#f9fafb;border-top:1px solid #e5e7eb;padding:12px 24px;${font};font-size:11px;color:#9ca3af">` +
+    `${ink("Status colours:", "#9ca3af")} ${ink("<b>red</b>", "#b91c1c")} ${ink("90+ days overdue &middot;", "#9ca3af")} ` +
+    `${ink("<b>orange</b>", "#c2410c")} ${ink("30+ days &middot;", "#9ca3af")} ${ink("<b>amber</b>", "#a16207")} ` +
+    `${ink("under 30 days. Prepared from TAMCO LDMS.", "#9ca3af")}</td></tr>` +
     `</table>`
   );
 }
