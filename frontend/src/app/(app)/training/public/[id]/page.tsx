@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, FileText, Pencil } from "lucide-react";
 import { format } from "date-fns";
 import QRCode from "qrcode";
 import { requireSession } from "@/lib/guard";
@@ -112,12 +112,21 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
           <h2 className="text-xl font-semibold text-text-primary">{training.title}</h2>
         </div>
         {manage && (
-          <Link
-            href={`/training/public/${training.id}/edit`}
-            className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
-          >
-            <Pencil size={15} /> Edit
-          </Link>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Link
+              href={`/print/training/${training.id}/attendance`}
+              target="_blank"
+              className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
+            >
+              <FileText size={15} /> Attendance record
+            </Link>
+            <Link
+              href={`/training/public/${training.id}/edit`}
+              className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
+            >
+              <Pencil size={15} /> Edit
+            </Link>
+          </div>
         )}
       </div>
 
