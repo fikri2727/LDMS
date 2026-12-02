@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, Users, BookOpen, Target, TrendingUp, CheckCircle2, XCircle, Award } from "lucide-react";
+import { ArrowLeft, Users, BookOpen, Target, TrendingUp, CheckCircle2, XCircle, Award, FileText } from "lucide-react";
 import { format } from "date-fns";
 import { requireSession } from "@/lib/guard";
 import { canEvaluateOnBehalf, canViewAllPme } from "@/lib/rbac";
@@ -182,10 +182,19 @@ export default async function PmeDetailPage({ params }: { params: Promise<{ id: 
         {pme.staffName} ({pme.staffNo}) &middot; {pme.department}
       </p>
 
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex rounded-full bg-primary/10 text-primary-dark text-xs font-medium px-2.5 py-1">
           {PME_STATUS_LABELS[pme.status]}
         </span>
+        {pme.status === "VERIFIED" && (
+          <Link
+            href={`/print/pme/${pme.id}`}
+            target="_blank"
+            className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
+          >
+            <FileText size={15} /> Evaluation record
+          </Link>
+        )}
       </div>
 
       {pme.status === "PENDING" && !due && (
