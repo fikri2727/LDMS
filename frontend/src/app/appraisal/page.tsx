@@ -6,6 +6,8 @@ import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
 import { SectionHead, StatusPill, type StaffRow } from "@/components/appraisal/ui";
 import { StaffTable } from "@/components/appraisal/StaffTable";
 import { TeamTable } from "@/components/appraisal/TeamTable";
+import { AutoTour } from "@/components/tutorial/AutoTour";
+import { APPRAISAL_TOUR } from "@/components/tutorial/steps";
 
 interface Home {
   cycle: { year: number; status: string; open: boolean } | null;
@@ -50,6 +52,8 @@ export default async function AppraisalHome() {
             {h.me.grade ? ` · ${h.me.grade}` : ""}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <AutoTour id={`appraisal:${h.me.no ?? ""}`} steps={APPRAISAL_TOUR} />
         {h.hr && (
           <Link
             href="/appraisal/admin"
@@ -58,6 +62,7 @@ export default async function AppraisalHome() {
             <BarChart3 size={16} /> HR admin
           </Link>
         )}
+        </div>
       </div>
 
       {!h.cycle ? (
@@ -76,7 +81,7 @@ export default async function AppraisalHome() {
       ) : (
         <>
           {/* My appraisal */}
-          <section>
+          <section data-tour="appr-mine">
             {!h.mine ? (
               <SectionHead eyebrow="My appraisal" title="No appraisal for you" text="Your staff number is not in the HR Master." />
             ) : h.mine.none ? (
@@ -133,7 +138,7 @@ export default async function AppraisalHome() {
 
           {/* Peer feedback I chose */}
           {h.mine && !h.mine.none && (
-            <section>
+            <section data-tour="appr-peers">
               <SectionHead
                 eyebrow="My peer feedback · not part of the score"
                 title="Choose colleagues to give you feedback"
@@ -152,7 +157,7 @@ export default async function AppraisalHome() {
 
           {/* Feedback others asked me for */}
           {h.peerRequests.length > 0 && (
-            <section>
+            <section data-tour="appr-requests">
               <SectionHead
                 eyebrow="Peer feedback"
                 title={`Feedback requests (${h.peerRequests.length})${
@@ -201,7 +206,7 @@ export default async function AppraisalHome() {
 
           {/* As appraiser */}
           {h.team.length > 0 && (
-            <section>
+            <section data-tour="appr-team">
               <SectionHead
                 eyebrow="As appraiser"
                 title={`My team (${h.team.length})`}
@@ -213,7 +218,7 @@ export default async function AppraisalHome() {
 
           {/* As Head of Division */}
           {h.division.length > 0 && (
-            <section>
+            <section data-tour="appr-division">
               <SectionHead
                 eyebrow="As Head of Division"
                 title="Division approvals"

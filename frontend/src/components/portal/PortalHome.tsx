@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, ClipboardCheck, Database, GraduationCap, Search, type LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/components/LogoutButton";
+import { AutoTour } from "@/components/tutorial/AutoTour";
+import { HOME_TOUR } from "@/components/tutorial/steps";
 
 export interface PortalApp {
   key: "master" | "ldms" | "appraisal";
@@ -49,7 +51,9 @@ export function PortalHome({
   greeting,
   apps,
   tasks,
+  startTour = false,
 }: {
+  startTour?: boolean;
   staffName: string;
   staffNo: string;
   greeting: string;
@@ -69,7 +73,7 @@ export function PortalHome({
   }, [term, apps, tasks]);
 
   return (
-    <div className="min-h-screen bg-[#f6f8fb]">
+    <div data-app-root className="min-h-screen bg-[#f6f8fb]">
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#0a2d5e] text-white">
         <div
@@ -105,7 +109,7 @@ export function PortalHome({
           </Link>
           <span className="hidden h-6 w-px bg-white/40 sm:block" />
           <span className="hidden text-sm font-medium text-white/90 sm:block">TAMCO Staff Portal</span>
-          <div className="relative ml-auto">
+          <div className="relative ml-auto" data-tour="portal-user">
             <button
               type="button"
               onClick={() => setMenu((m) => !m)}
@@ -144,7 +148,7 @@ export function PortalHome({
             <p className="portal-rise mt-2 text-base text-white/85 sm:text-lg" style={{ animationDelay: "80ms" }}>
               What do you need to do today?
             </p>
-            <label className="portal-rise relative mt-6 block max-w-xl" style={{ animationDelay: "160ms" }}>
+            <label data-tour="portal-search" className="portal-rise relative mt-6 block max-w-xl" style={{ animationDelay: "160ms" }}>
               <span className="sr-only">Find an application or task</span>
               <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
@@ -154,6 +158,15 @@ export function PortalHome({
                 className="w-full rounded-lg bg-white py-3.5 pl-11 pr-4 text-sm text-text-primary shadow-lg placeholder:text-gray-400 focus:outline-none focus:ring-4 focus:ring-white/30"
               />
             </label>
+            <div data-tour="portal-tour" className="portal-rise mt-4 inline-block" style={{ animationDelay: "220ms" }}>
+              <AutoTour
+                id={`home:${staffNo}`}
+                steps={HOME_TOUR}
+                force={startTour}
+                label="Take the tour"
+                buttonClassName="inline-flex items-center gap-1.5 rounded-full border border-white/40 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-white/20"
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -197,6 +210,7 @@ export function PortalHome({
                 <Link
                   key={a.key}
                   href={a.href}
+                  data-tour={`portal-${a.key}`}
                   className={`portal-card group relative block h-56 overflow-hidden rounded-xl shadow-lg outline-none ring-[#1b75bc] focus-visible:ring-4 ${wide ? "md:col-span-2" : ""}`}
                   style={{ animationDelay: `${260 + i * 110}ms` }}
                 >

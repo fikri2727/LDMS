@@ -9,7 +9,7 @@ function greeting() {
 }
 
 /** After login: one screen to pick HR Master, LDMS or Appraisal. One login for all three. */
-export default async function PortalHomePage() {
+export default async function PortalHomePage({ searchParams }: { searchParams: Promise<{ tour?: string }> }) {
   const session = await requireSession();
   const master = canManageMaster(session);
   const admin = canManageTraining(session);
@@ -59,6 +59,8 @@ export default async function PortalHomePage() {
   ];
 
   return (
-    <PortalHome staffName={session.staffName} staffNo={session.staffNo} greeting={greeting()} apps={apps} tasks={tasks} />
+    <PortalHome
+      startTour={(await searchParams).tour === "1"}
+      staffName={session.staffName} staffNo={session.staffNo} greeting={greeting()} apps={apps} tasks={tasks} />
   );
 }

@@ -11,6 +11,7 @@ import { UserMenu } from "@/components/UserMenu";
 import { LogoutButton } from "@/components/LogoutButton";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { TutorialTour, findTarget } from "@/components/tutorial/TutorialTour";
+import { markTourSeen, tourSeen } from "@/components/tutorial/AutoTour";
 import { getTutorialSteps, type TutorialStep } from "@/components/tutorial/steps";
 
 function TutorialButton({ onClick }: { onClick: () => void }) {
@@ -77,6 +78,18 @@ export function AppShell({
   const showTutorial = pageTutorial.length > 0;
   const startTutorial = () =>
     setTutorialSteps(pageTutorial.filter((step) => !step.target || findTarget(step.target)));
+
+  // The first time someone opens a page that has a tutorial, it starts by itself (once per page).
+  const tourId = `ldms:${staffNo}:${pathname}`;
+  useEffect(() => {
+    if (!showTutorial || tourSeen(tourId)) return;
+    const t = setTimeout(() => {
+      markTourSeen(tourId);
+      setTutorialSteps(pageTutorial.filter((step) => !step.target || findTarget(step.target)));
+    }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, not on every render
+  }, [tourId, showTutorial]);
 
   useEffect(() => {
     if (!menuOpen) return;

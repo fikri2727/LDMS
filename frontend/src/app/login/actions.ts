@@ -36,6 +36,8 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   const maxAge = Number(setCookie?.match(/Max-Age=(\d+)/i)?.[1] ?? 60 * 60 * 24 * 7);
   if (!token) return { error: "Login failed — no session returned by the server." };
 
+  const me = (await res.json().catch(() => ({}))) as { passwordIsDefault?: boolean };
+
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -44,5 +46,8 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     path: "/",
   });
 
-  redirect(safeNext(formData.get("next")) ?? "/home");
+  const next = safeNext(formData.get("next"));
+  // First sign-in (still on the first-time password): choose a password, then continue.
+  if (me.passwordIsDefault) redirect(next ? `/welcome?next=${encodeURIComponent(next)}` : "/welcome");
+  redirect(next ?? "/home");
 }

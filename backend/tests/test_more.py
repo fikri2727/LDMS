@@ -51,6 +51,7 @@ def test_auth_session_rules(client, db, staff_user):
 
     assert client.post("/api/auth/change-password", json={"newPassword": "abc", "confirmPassword": "abc"}).json()["detail"].startswith("New password must be at least 6")
     assert client.post("/api/auth/change-password", json={"newPassword": "abcdef", "confirmPassword": "abcdeg"}).json()["detail"] == "New password and confirmation do not match."
+    assert client.post("/api/auth/change-password", json={"newPassword": "P@ss1234", "confirmPassword": "P@ss1234"}).json()["detail"].startswith("Choose your own password")
     assert client.post("/api/auth/change-password", json={"newPassword": "NewPass#1", "confirmPassword": "NewPass#1"}).status_code == 204
     db.refresh(staff_user)
     assert bcrypt.checkpw(b"NewPass#1", staff_user.password.encode()) and staff_user.password_is_default is False

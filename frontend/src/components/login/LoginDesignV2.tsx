@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
-import { User, Lock, ArrowRight, Mail, MessageCircle, X } from "lucide-react";
+import { User, Lock, ArrowRight, Mail, MessageCircle, X, Sparkles, ChevronDown } from "lucide-react";
 import { login, type LoginState } from "@/app/login/actions";
 
 const initialState: LoginState = {};
@@ -18,6 +18,7 @@ const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide
 export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: string } = {}) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showHelp, setShowHelp] = useState(false);
+  const [firstTime, setFirstTime] = useState(false);
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-[#DCDDE1] p-4 sm:p-6 lg:p-10">
@@ -105,6 +106,41 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
               {!pending && <ArrowRight size={15} />}
             </button>
           </form>
+
+          <div className="mt-4 overflow-hidden rounded-lg border border-[#cfe3f5] bg-[#f3f8fd]">
+            <button
+              type="button"
+              onClick={() => setFirstTime((f) => !f)}
+              aria-expanded={firstTime}
+              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-semibold text-[#0a2d5e]"
+            >
+              <Sparkles size={14} className="text-[#1b75bc]" />
+              First time signing in?
+              <ChevronDown size={14} className={`ml-auto transition-transform ${firstTime ? "rotate-180" : ""}`} />
+            </button>
+            {firstTime && (
+              <ol className="portal-pop space-y-2 border-t border-[#cfe3f5] px-3 py-3 text-[12px] text-gray-600">
+                <li className="flex gap-2">
+                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">1</b>
+                  <span>
+                    <b className="text-gray-700">Staff ID:</b> your employee number, e.g. <span className="font-mono">001234</span>.
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">2</b>
+                  <span>
+                    <b className="text-gray-700">Password:</b> the first-time password{" "}
+                    <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#0a2d5e] ring-1 ring-[#cfe3f5]">P@ss1234</span>{" "}
+                    (capital P, then @).
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">3</b>
+                  <span>You will then choose your own password, and a short tour shows you around.</span>
+                </li>
+              </ol>
+            )}
+          </div>
 
           <p className="mt-5 text-center text-[11px] text-gray-400">
             Need help accessing your account?{" "}

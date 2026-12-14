@@ -255,6 +255,77 @@ const TUTORIALS: { path: RegExp; steps: TutorialStep[] }[] = [
   },
 ];
 
+/** The TAMCO home screen (/home), shown straight after the first sign-in. */
+export const HOME_TOUR: TutorialStep[] = [
+  {
+    title: "Welcome to the TAMCO Staff Portal",
+    text: "This short tour shows you around. One sign-in opens every TAMCO application you have access to. Click Next to continue.",
+  },
+  {
+    target: "portal-search",
+    title: "Find anything",
+    text: "Type what you need, for example PME, training or password. Matching applications and tasks appear below. Click one to go straight there.",
+  },
+  {
+    target: "portal-ldms",
+    title: "LDMS",
+    text: "Learning & Development: your training record, OJT, E-Learning, training requisitions and evaluations. Each LDMS page has a Tutorial button at the top.",
+  },
+  {
+    target: "portal-appraisal",
+    title: "Appraisal",
+    text: "Your yearly performance appraisal: set your goals, see your team's appraisals and give peer feedback.",
+  },
+  {
+    target: "portal-master",
+    title: "HR Master",
+    text: "HR only: upload HR's employee report. LDMS and Appraisal take their staff list from here.",
+  },
+  {
+    target: "portal-user",
+    title: "Your account",
+    text: "Click your name for My account (change your password) or Sign out. Always sign out on a shared computer.",
+  },
+  {
+    target: "portal-tour",
+    title: "See this again",
+    text: "Click Take the tour any time to watch this guide again. You are all set!",
+  },
+];
+
+/** Performance Appraisal home (/appraisal). */
+export const APPRAISAL_TOUR: TutorialStep[] = [
+  {
+    title: "Performance Appraisal",
+    text: "Your yearly appraisal happens here: you fill in your part, your appraiser reviews it, then your Head of Division approves it.",
+  },
+  {
+    target: "appr-mine",
+    title: "My appraisal",
+    text: "Your own appraisal and what to do next. Click Open to fill it in. It saves by itself as you type, so you can come back later.",
+  },
+  {
+    target: "appr-peers",
+    title: "Choose your peers",
+    text: "Pick colleagues you work with (including some managers) to give feedback about you. Search by name or staff ID to add them.",
+  },
+  {
+    target: "appr-requests",
+    title: "Feedback requests",
+    text: "Colleagues who asked for your feedback are listed here. Answer each one. Your answers help their appraisal.",
+  },
+  {
+    target: "appr-team",
+    title: "My team",
+    text: "If you appraise staff, they are listed here. Rows marked Your turn are waiting for you. Click a column heading to sort.",
+  },
+  {
+    target: "appr-division",
+    title: "My division",
+    text: "Heads of Division approve appraisals here once the appraiser has sent them on.",
+  },
+];
+
 export function getTutorialSteps(pathname: string, flags: TutorialFlags) {
   const steps = TUTORIALS.find((t) => t.path.test(pathname))?.steps ?? [];
   return steps.filter((s) => (!s.only || flags[s.only]) && (!s.except || !flags[s.except]));

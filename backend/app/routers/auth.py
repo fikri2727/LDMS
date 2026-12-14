@@ -91,6 +91,8 @@ def change_password(body: ChangePasswordIn, user: CurrentUser, db: DB):
         raise HTTPException(400, "New password must be at least 6 characters.")
     if body.new_password != body.confirm_password:
         raise HTTPException(400, "New password and confirmation do not match.")
+    if body.new_password == DEFAULT_STAFF_PASSWORD:
+        raise HTTPException(400, "Choose your own password, not the first-time password.")
 
     user.password = hash_password(body.new_password)
     user.password_is_default = body.new_password == DEFAULT_STAFF_PASSWORD
