@@ -160,11 +160,11 @@ export function WelcomeSetup({ staffName, staffNo, next }: { staffName: string; 
           type="button"
           disabled={pending}
           onClick={() => start(() => keepFirstPassword(next))}
-          className="mt-3 w-full rounded-lg py-2 text-sm font-medium text-text-secondary hover:bg-gray-50 disabled:opacity-50"
+          className="mt-3 w-full rounded-lg border-2 border-amber-400 bg-amber-50 py-2.5 text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
         >
           Keep the first-time password for now
         </button>
-        <p className="text-center text-[11px] text-text-muted">
+        <p className="mt-1.5 text-center text-[11px] text-text-muted">
           You will be asked again next time you sign in. Anyone who knows P@ss1234 could open your account, so change it soon.
         </p>
         <p className="mt-3 text-center text-[11px] text-text-muted">
