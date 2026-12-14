@@ -303,3 +303,15 @@ def test_clerk_only_sees_own_ojt(admin_client, client, db, admin, staff_user):
     login_as(client, admin)
     ids = {o["id"] for o in client.get("/api/ojt").json()}
     assert {admin_oid, other_oid, mine_oid} <= ids
+
+
+def test_cost_and_hrdc_hidden_from_non_admin(admin_client, client, db, staff_user):
+    tid = admin_client.post("/api/training/public", data={**TRAINING_FORM, "hrdcGrantId": "G-1"}).json()["id"]
+    assert admin_client.post(f"/api/training/public/{tid}/participants", data={"userId": str(staff_user.id)}).status_code == 200
+    assert "cost" in admin_client.get(f"/api/training/public/{tid}").json()["training"]
+    login_as(client, staff_user)
+    money = {"cost", "hrdcClaimable", "hrdcAllowance", "hrdcGrantId"}
+    assert not money & client.get(f"/api/training/public/{tid}").json()["training"].keys()
+    mine = [t for t in client.get("/api/training/my").json()["trainings"] if t["id"] == tid]
+    assert mine and not money & mine[0].keys()
+    assert all(not money & t.keys() for t in client.get("/api/training/public").json()["trainings"])

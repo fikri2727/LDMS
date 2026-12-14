@@ -103,6 +103,16 @@ def _read_training_fields(form) -> dict:
 
 # ---------- Page data ----------
 
+# Cost and HRDC details are P&C: only Admin (training managers) receive them.
+MONEY_FIELDS = ("cost", "hrdcClaimable", "hrdcAllowance", "hrdcGrantId")
+
+
+def _hide_money(row: dict) -> dict:
+    for k in MONEY_FIELDS:
+        row.pop(k, None)
+    return row
+
+
 
 @router.get("/my")
 def my_training(db: DB, user: CurrentUser):
@@ -130,6 +140,8 @@ def my_training(db: DB, user: CurrentUser):
     trainings = []
     for p in sorted(parts, key=lambda p: p.training.start_date, reverse=True):
         row = ser(p.training)
+        if not can_manage_training(user):
+            _hide_money(row)
         row["participations"] = [ser(p)]
         trainings.append(row)
     ojts = []
@@ -157,7 +169,7 @@ def public_list(db: DB, user: CurrentUser):
             .where(Training.participations.any(Participation.user_id == user.id))
             .order_by(Training.start_date.desc(), Training.id.desc())
         ).all()
-        return {"trainings": ser(trainings), "ojts": []}
+        return {"trainings": [_hide_money(t) for t in ser(trainings)], "ojts": []}
 
     trainings = db.scalars(
         select(Training)
@@ -194,6 +206,8 @@ def training_detail(training_id: int, db: DB, user: CurrentUser):
     manage = can_manage_training(user)
 
     out = ser(t)
+    if not manage:
+        _hide_money(out)
     participations = sorted(t.participations, key=lambda p: p.user.staff_name)
     # Regular staff only receive their own participation row — not the full roster.
     visible = participations if manage else [p for p in participations if p.user_id == user.id]

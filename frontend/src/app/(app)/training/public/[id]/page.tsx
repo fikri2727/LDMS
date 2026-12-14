@@ -167,26 +167,30 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
           <p className="text-text-muted">Training Provider</p>
           <p className="text-text-primary">{training.trainingProvider || "—"}</p>
         </div>
-        <div>
-          <p className="text-text-muted">Cost</p>
-          <p className="text-text-primary">RM {training.cost.toFixed(2)}</p>
-        </div>
-        <div>
-          <p className="text-text-muted">HRDC Claimable</p>
-          <p className="text-text-primary">{training.hrdcClaimable ? "Yes" : "No"}</p>
-        </div>
-        {training.hrdcClaimable && (
+        {manage && (
           <>
             <div>
-              <p className="text-text-muted">HRDC Allowance</p>
-              <p className="text-text-primary">
-                {training.hrdcAllowance != null ? `RM ${training.hrdcAllowance.toFixed(2)}` : "—"}
-              </p>
+              <p className="text-text-muted">Cost</p>
+              <p className="text-text-primary">RM {training.cost.toFixed(2)}</p>
             </div>
             <div>
-              <p className="text-text-muted">HRDC Grant ID</p>
-              <p className="text-text-primary">{training.hrdcGrantId || "—"}</p>
+              <p className="text-text-muted">HRDC Claimable</p>
+              <p className="text-text-primary">{training.hrdcClaimable ? "Yes" : "No"}</p>
             </div>
+            {training.hrdcClaimable && (
+              <>
+                <div>
+                  <p className="text-text-muted">HRDC Allowance</p>
+                  <p className="text-text-primary">
+                    {training.hrdcAllowance != null ? `RM ${training.hrdcAllowance.toFixed(2)}` : "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-text-muted">HRDC Grant ID</p>
+                  <p className="text-text-primary">{training.hrdcGrantId || "—"}</p>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
