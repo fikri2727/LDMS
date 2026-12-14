@@ -80,20 +80,13 @@ export function PortalHome({
           aria-hidden
           className="portal-hero-bg absolute inset-0"
           style={{
+            // Watercolour landscape (public/portal/hero.webp), darkened on the left and top so the white text reads well.
             backgroundImage:
-              "linear-gradient(180deg, rgba(5,20,45,.55) 0%, rgba(5,20,45,.35) 50%, rgba(5,20,45,.75) 100%), radial-gradient(90% 120% at 80% 0%, #1b75bc 0%, transparent 60%), radial-gradient(70% 90% at 10% 100%, #1d8e72 0%, transparent 60%), linear-gradient(135deg, #061a3a, #0a2d5e)",
+              "linear-gradient(90deg, rgba(6,26,58,.82) 0%, rgba(6,26,58,.55) 45%, rgba(6,26,58,.15) 100%), linear-gradient(180deg, rgba(6,26,58,.45) 0%, rgba(6,26,58,0) 35%, rgba(6,26,58,.35) 100%), url(/portal/hero.webp), linear-gradient(135deg, #061a3a, #0a2d5e)",
             backgroundSize: "cover",
-            backgroundPosition: "center",
+            backgroundPosition: "center 62%",
           }}
         />
-        <svg aria-hidden className="portal-grid absolute inset-0 h-full w-full opacity-[0.12]">
-          <defs>
-            <pattern id="portal-grid" width="44" height="44" patternUnits="userSpaceOnUse">
-              <path d="M44 0H0V44" fill="none" stroke="white" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#portal-grid)" />
-        </svg>
 
         <header className="relative z-30 mx-auto flex h-20 max-w-6xl items-center gap-4 px-4">
           <Link href="/home" aria-label="TAMCO home" className="shrink-0">
