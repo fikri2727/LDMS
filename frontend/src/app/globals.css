@@ -205,3 +205,28 @@ html {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---------- TAMCO home screen (/home): gentle entrance motion ---------- */
+@keyframes portal-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes portal-zoom {
+  from { transform: scale(1.12); }
+  to { transform: scale(1); }
+}
+@keyframes portal-pan {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-44px, -44px, 0); }
+}
+.portal-rise,
+.portal-card { animation: portal-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.portal-card { transition: box-shadow 0.3s, transform 0.3s; }
+.portal-card:hover { transform: translateY(-3px); box-shadow: 0 22px 45px -18px rgba(10, 45, 94, 0.55); }
+.portal-hero-bg { animation: portal-zoom 2.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.portal-grid { width: calc(100% + 44px); height: calc(100% + 44px); animation: portal-pan 18s linear infinite; }
+.portal-pop { animation: portal-rise 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .portal-rise, .portal-card, .portal-hero-bg, .portal-grid, .portal-pop { animation: none; }
+  .portal-card:hover { transform: none; }
+}

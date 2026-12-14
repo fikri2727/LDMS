@@ -1,97 +1,64 @@
-import Link from "next/link";
-import { ClipboardCheck, Database, GraduationCap, type LucideIcon } from "lucide-react";
 import { requireSession } from "@/lib/guard";
-import { canManageMaster } from "@/lib/rbac";
-import { PortalHeader } from "@/components/portal/PortalHeader";
+import { canManageMaster, canManageOjt, canManageStaff, canManageTraining, canSubmitTna } from "@/lib/rbac";
+import { PortalHome, type PortalApp, type PortalTask } from "@/components/portal/PortalHome";
 
-interface Tile {
-  href: string | null;
-  title: string;
-  text: string;
-  icon: LucideIcon;
-  tone: string;
-  badge?: string;
+/** Good morning / afternoon / evening, by Malaysia time. */
+function greeting() {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur" }).format(new Date()));
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
 /** After login: one screen to pick HR Master, LDMS or Appraisal. One login for all three. */
-export default async function PortalHome() {
+export default async function PortalHomePage() {
   const session = await requireSession();
+  const master = canManageMaster(session);
+  const admin = canManageTraining(session);
 
-  const tiles: Tile[] = [
-    ...(canManageMaster(session)
+  const apps: PortalApp[] = [
+    {
+      key: "ldms",
+      href: "/dashboard",
+      title: "LDMS",
+      text: "Learning & Development: training, OJT, E-Learning, TNA and your training record.",
+    },
+    {
+      key: "appraisal",
+      href: "/appraisal",
+      title: "Appraisal",
+      text: "Yearly performance appraisal: your goals, your team's reviews and approvals, peer feedback.",
+    },
+    ...(master
       ? [
           {
+            key: "master" as const,
             href: "/master",
             title: "HR Master",
             text: "Employee master data shared by LDMS and Appraisal. Upload the HR employee report.",
-            icon: Database,
-            tone: "bg-sky-50 text-sky-700",
             badge: "HR only",
           },
         ]
       : []),
-    {
-      href: "/dashboard",
-      title: "LDMS",
-      text: "Learning & Development: training, OJT, E-Learning, TNA and your training record.",
-      icon: GraduationCap,
-      tone: "bg-primary/10 text-primary-dark",
-    },
-    {
-      href: "/appraisal",
-      title: "Appraisal",
-      text: "Yearly performance appraisal: your goals, your team's reviews and approvals, peer feedback.",
-      icon: ClipboardCheck,
-      tone: "bg-emerald-50 text-emerald-700",
-    },
+  ];
+
+  const L = "LDMS";
+  const tasks: PortalTask[] = [
+    { href: "/training", title: admin ? "Training records" : "My training record", app: L },
+    { href: "/training/ojt", title: "OJT training", app: L },
+    { href: "/elearning/learner", title: "E-Learning: my courses", app: L },
+    { href: "/requisition", title: "Staff training requisition", app: L },
+    ...(admin || session.isSupervisor ? [{ href: "/training/pme", title: "PME evaluation", app: L }] : []),
+    ...(admin ? [{ href: "/training/pending-evaluations", title: "Pending evaluations", app: L }] : []),
+    ...(admin ? [{ href: "/training/public/new", title: "Add Public / Inhouse training", app: L }] : []),
+    ...(canManageOjt(session) ? [{ href: "/training/ojt/new", title: "Add OJT training", app: L }] : []),
+    ...(canSubmitTna(session) || admin ? [{ href: "/tna", title: "Training Need Analysis (TNA)", app: L }] : []),
+    ...(canManageStaff(session) ? [{ href: "/staff", title: "Staff list", app: L }] : []),
+    { href: "/account", title: "Change my password", app: "My account" },
+    { href: "/appraisal", title: "My appraisal", app: "Appraisal" },
+    ...(master ? [{ href: "/appraisal/admin", title: "All staff appraisals (HR admin)", app: "Appraisal" }] : []),
+    ...(master ? [{ href: "/master", title: "Upload HR employee report", app: "HR Master" }] : []),
   ];
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
-      <PortalHeader title="TAMCO Staff Portal" staffName={session.staffName} staffNo={session.staffNo} showApps={false} />
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-text-primary">Welcome, {session.staffName}</h1>
-        <p className="text-sm text-text-secondary mt-1 mb-8">Choose where you want to go. One login works for all of them.</p>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {tiles.map((t) => {
-            const Icon = t.icon;
-            const body = (
-              <>
-                <div className="flex items-start justify-between gap-3">
-                  <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${t.tone}`}>
-                    <Icon size={24} />
-                  </span>
-                  {t.badge && (
-                    <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-text-muted">
-                      {t.badge}
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-5 text-lg font-semibold text-text-primary">{t.title}</h2>
-                <p className="mt-1 text-sm text-text-secondary">{t.text}</p>
-                <span className="mt-5 block text-sm font-medium text-primary-dark">
-                  {t.href ? "Open →" : "Not available yet"}
-                </span>
-              </>
-            );
-            const cls = "block rounded-3xl border border-border bg-surface p-6 transition-all";
-            return t.href ? (
-              <Link
-                key={t.title}
-                href={t.href}
-                className={`${cls} hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
-              >
-                {body}
-              </Link>
-            ) : (
-              <div key={t.title} aria-disabled="true" className={`${cls} opacity-70`}>
-                {body}
-              </div>
-            );
-          })}
-        </div>
-      </main>
-    </div>
+    <PortalHome staffName={session.staffName} staffNo={session.staffNo} greeting={greeting()} apps={apps} tasks={tasks} />
   );
 }
