@@ -124,6 +124,7 @@ export function PmeGroupedTable({ rows, emptyLabel }: { rows: PmeRecordRow[]; em
   const [endFilter, setEndFilter] = useState("");
   const [appliedStart, setAppliedStart] = useState("");
   const [appliedEnd, setAppliedEnd] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "VERIFIED" | "PENDING">("ALL");
 
   const filtered = useMemo(() => {
     return rows.filter((r) => {
@@ -148,15 +149,20 @@ export function PmeGroupedTable({ rows, emptyLabel }: { rows: PmeRecordRow[]; em
     });
   }, [rows, search, appliedStart, appliedEnd]);
 
+  const shown = useMemo(
+    () => (statusFilter === "ALL" ? filtered : filtered.filter((r) => (r.status === "VERIFIED") === (statusFilter === "VERIFIED"))),
+    [filtered, statusFilter],
+  );
+
   const groups = useMemo(() => {
     const map = new Map<string, PmeRecordRow[]>();
-    for (const r of filtered) {
+    for (const r of shown) {
       const arr = map.get(r.trainingTitle) ?? [];
       arr.push(r);
       map.set(r.trainingTitle, arr);
     }
     return [...map.entries()];
-  }, [filtered]);
+  }, [shown]);
 
   const verifiedTotal = filtered.filter((r) => r.status === "VERIFIED").length;
   const pendingTotal = filtered.length - verifiedTotal;
@@ -167,6 +173,7 @@ export function PmeGroupedTable({ rows, emptyLabel }: { rows: PmeRecordRow[]; em
     setEndFilter("");
     setAppliedStart("");
     setAppliedEnd("");
+    setStatusFilter("ALL");
   }
 
   if (rows.length === 0) {
@@ -178,8 +185,31 @@ export function PmeGroupedTable({ rows, emptyLabel }: { rows: PmeRecordRow[]; em
       <div className="flex flex-wrap gap-3 mb-4">
         <SummaryChip icon={Layers} label="Trainings" value={groups.length} accent="#6d3ecd" />
         <SummaryChip icon={Users} label="Records" value={filtered.length} accent="#1b75bc" />
-        <SummaryChip icon={BadgeCheck} label="Verified" value={verifiedTotal} accent="#1d8e72" />
+        <SummaryChip icon={BadgeCheck} label="Completed" value={verifiedTotal} accent="#1d8e72" />
         <SummaryChip icon={Clock} label="Pending" value={pendingTotal} accent="#d97706" />
+      </div>
+
+      <div role="tablist" aria-label="Show" className="mb-4 inline-flex rounded-xl border border-border bg-gray-50 p-0.5">
+        {(
+          [
+            ["ALL", "All", filtered.length],
+            ["VERIFIED", "Completed", verifiedTotal],
+            ["PENDING", "Pending", pendingTotal],
+          ] as const
+        ).map(([k, label, n]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === k}
+            onClick={() => setStatusFilter(k)}
+            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              statusFilter === k ? "bg-primary-dark text-white" : "text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            {label} <span className="opacity-75">({n})</span>
+          </button>
+        ))}
       </div>
 
       <div className="rounded-2xl border border-border bg-surface p-3.5 mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -234,7 +264,9 @@ export function PmeGroupedTable({ rows, emptyLabel }: { rows: PmeRecordRow[]; em
       </div>
 
       {groups.length === 0 ? (
-        <p className="text-sm text-text-muted">No records match these filters.</p>
+        <p className="text-sm text-text-muted">
+          {statusFilter === "VERIFIED" ? "No completed PME records match these filters." : "No records match these filters."}
+        </p>
       ) : (
         <div className="space-y-3">
           {groups.map(([title, recs]) => (
