@@ -26,7 +26,7 @@ import {
   type Behav,
   type Goal,
 } from "@/lib/appraisal";
-import { appraisalStep, reopenAppraisal, saveAppraisal } from "@/app/appraisal/actions";
+import { appraisalStep, reopenAppraisal, resetAppraisal, saveAppraisal } from "@/app/appraisal/actions";
 import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
 import { StatusPill } from "@/components/appraisal/ui";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
@@ -60,6 +60,7 @@ export interface FormModel {
   history: { at: string | Date; byNo: string; byName: string; verb: string; note: string | null }[];
   canReport: boolean;
   canReopen: boolean;
+  canReset: boolean;
 }
 
 const WIZ = [
@@ -159,6 +160,8 @@ export function AppraisalForm({ model }: { model: FormModel }) {
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [resetNote, setResetNote] = useState("");
+  const [resetError, setResetError] = useState<string | null>(null);
   const [actErrors, setActErrors] = useState<string[]>([]);
   const [pending, start] = useTransition();
   const [peers, setPeers] = useState<FormPeer[]>(model.peers);
@@ -274,6 +277,28 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       if (res.error) setActErrors([res.error]);
       else {
         setNote("");
+        router.refresh();
+      }
+    });
+  }
+
+  async function reset() {
+    if (!resetNote.trim()) {
+      setResetError("Write the reason for resetting it.");
+      return;
+    }
+    if (
+      !(await confirm(
+        `Reset ${model.emp.name}'s appraisal to the start? All answers, scores, the rating and their peer feedback will be deleted and cannot be recovered.`,
+      ))
+    )
+      return;
+    setResetError(null);
+    start(async () => {
+      const res = await resetAppraisal(model.emp.no, resetNote);
+      if (res.error) setResetError(res.error);
+      else {
+        setResetNote("");
         router.refresh();
       }
     });
@@ -1086,6 +1111,31 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
                   >
                     Reopen for the Head of Division
+                  </button>
+                </div>
+              )}
+              {model.canReset && (
+                <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4">
+                  <p className="text-sm font-semibold text-rose-700">HR: reset this appraisal</p>
+                  <p className="text-xs text-text-muted">
+                    Deletes all answers, scores, the rating and the peer feedback about this person, and starts again from step 1.
+                    It cannot be undone. The reason is kept in the history.
+                  </p>
+                  <textarea
+                    rows={2}
+                    value={resetNote}
+                    onChange={(e) => setResetNote(e.target.value)}
+                    placeholder="Reason for resetting"
+                    className={inputCls}
+                  />
+                  {resetError && <p className="text-sm text-rose-700">{resetError}</p>}
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={reset}
+                    className="rounded-xl border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                  >
+                    Reset appraisal
                   </button>
                 </div>
               )}

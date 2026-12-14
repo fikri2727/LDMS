@@ -288,6 +288,7 @@ def form_out(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, a: App
         "history": history,
         "canReport": bool(a) and can_see_report(st, roles, hr),
         "canReopen": hr and st == "done" and cycle.status == "OPEN",
+        "canReset": hr and st != "none" and cycle.status == "OPEN",
         "updatedAt": a.updated_at if a else None,
         "approvedAt": a.approved_at if a else None,
     }
@@ -405,6 +406,36 @@ def reopen(no: str, body: NoteIn, db: DB, user: HrUser):
     a.handled, a.status, a.approved_at, a.updated_at = handled, "hod", None, utcnow()
     db.add(AppraisalEvent(appraisal_id=a.id, by_no=user.staff_no, action="reopen",
                           verb="reopened it for the Head of Division (HR)", from_status="done", to_status="hod", note=note))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/form/{no}/reset")
+def reset(no: str, body: NoteIn, db: DB, user: HrUser):
+    """HR: wipe an appraisal back to the start (all answers, scores and the peer feedback about this person).
+
+    The staff member fills it in again from step 1. The record itself stays, so the history keeps
+    who reset it, when and why.
+    """
+    d = Directory(db)
+    cycle = require_cycle(current_cycle(db), writing=True)
+    p = load_person(d, no)
+    a = get_appraisal(db, cycle, no)
+    if not a:
+        raise bad("This appraisal has not been started, so there is nothing to reset.")
+    note = body.note.strip()[:2000]
+    if not note:
+        raise bad("Write the reason for resetting it.")
+    from_status = a.status
+    peers = peers_of(db, cycle.id, p.no)
+    for x in peers:
+        db.delete(x)
+    a.type, a.status, a.data, a.handled = type_for(p), "draft", blank_data(), {}
+    a.score_total = a.rating_n = a.approved_at = None
+    a.updated_at = utcnow()
+    db.add(AppraisalEvent(appraisal_id=a.id, by_no=user.staff_no, action="reset",
+                          verb=f"reset it to the start, clearing all answers and {len(peers)} peer feedback (HR)",
+                          from_status=from_status, to_status="draft", note=note))
     db.commit()
     return {"ok": True}
 

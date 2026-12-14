@@ -37,7 +37,9 @@ def tables(db):
 
 @pytest.fixture
 def company(db):
-    db.query(EmployeeMaster).delete()
+    # Start from a clean slate inside the test transaction (rolled back afterwards, real data untouched).
+    for m in (AppraisalPeer, AppraisalEvent, Appraisal, AppraisalCycle, EmployeeMaster):
+        db.query(m).delete()
     people = [
         (CEO, "TEST CEO", "CHIEF EXECUTIVE OFFICER", "M4", None, True),
         (HOD, "TEST HOD", "GENERAL MANAGER", "M3", CEO, True),
@@ -222,6 +224,24 @@ def test_hr_admin_export_and_reopen(db, company):
     assert hr.post(f"/api/appraisal/form/{STF}/reopen", json={"note": "Wrong rating"}).status_code == 200
     db.expire_all()
     assert a.status == "hod" and "hod" not in a.handled
+
+
+def test_hr_reset_wipes_answers_and_peer_feedback(db, company):
+    company[HOD].hr_master = True
+    db.commit()
+    hr, staff, mg1 = as_(company, HOD), as_(company, STF), as_(company, MG1)
+    assert hr.post(f"/api/appraisal/form/{STF}/reset", json={"note": "x"}).status_code == 400  # not started
+    staff.put(f"/api/appraisal/form/{STF}", json={"data": {"next": {"h1": "my plan"}}})
+    staff.put("/api/appraisal/peers", json={"peers": [MG1]})
+    answers = {"q1": "often", "q2": "almost", "q3": "often", "q4": "almost", "q5": "meet", "q6": "Start: x"}
+    assert mg1.post(f"/api/appraisal/peer-form/{STF}", json={"answers": answers}).status_code == 200
+    assert staff.post(f"/api/appraisal/form/{STF}/reset", json={"note": "x"}).status_code == 403  # HR only
+    assert hr.post(f"/api/appraisal/form/{STF}/reset", json={"note": ""}).status_code == 400  # reason needed
+    assert hr.post(f"/api/appraisal/form/{STF}/reset", json={"note": "Wrong person filled it in"}).status_code == 200
+    form = staff.get(f"/api/appraisal/form/{STF}").json()
+    assert form["status"] == "draft" and form["data"]["next"]["h1"] == "" and form["peers"] == []
+    assert form["history"][-1]["note"] == "Wrong person filled it in"
+    assert db.query(AppraisalPeer).filter_by(employee_no=STF).count() == 0
 
 
 def test_closed_cycle_is_read_only(db, company):

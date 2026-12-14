@@ -51,6 +51,17 @@ export async function reopenAppraisal(no: string, note: string): Promise<ActionR
   }
 }
 
+export async function resetAppraisal(no: string, note: string): Promise<ActionResult> {
+  try {
+    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/reset`, { note });
+    revalidatePath("/appraisal");
+    revalidatePath("/appraisal/admin");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export interface StaffHit {
   no: string;
   name: string;
