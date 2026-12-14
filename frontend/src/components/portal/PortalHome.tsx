@@ -25,12 +25,12 @@ const ICON: Record<PortalApp["key"], LucideIcon> = { master: Database, ldms: Gra
 
 /** Card backgrounds (a photo can replace these later). */
 /** Cards with a photo (no big faint icon on top of those). */
-const PHOTO = new Set<PortalApp["key"]>(["ldms", "appraisal"]);
+const PHOTO = new Set<PortalApp["key"]>(["ldms", "appraisal", "master"]);
 
 const ART: Record<PortalApp["key"], string> = {
   ldms: "url(/portal/ldms-training.webp), linear-gradient(135deg, #0a2d5e 0%, #1b75bc 100%)",
   appraisal: "url(/portal/appraisal-office.webp), linear-gradient(135deg, #064e3b 0%, #1d8e72 100%)",
-  master: "radial-gradient(120% 140% at 85% 10%, #818cf8 0%, transparent 55%), linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)",
+  master: "url(/portal/hr-master.png), linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)",
 };
 
 function initials(name: string) {
