@@ -11,6 +11,26 @@ function extractPercent(text: string): number | null {
   return match ? Number(match[0]) : null;
 }
 
+/** The rating band a percentage falls in (90% sits between Very Good and Excellent, so it has none). */
+function bandFor(n: number): string | null {
+  return Object.entries(RATING_BAND_RANGES).find(([, [lo, hi]]) => n >= lo && n <= hi)?.[0] ?? null;
+}
+
+const BAND_COLOR: Record<string, string> = {
+  POOR: "#f43f5e",
+  FAIR: "#f59e0b",
+  SATISFACTORY: "#eab308",
+  GOOD: "#84cc16",
+  VERY_GOOD: "#22c55e",
+  EXCELLENT: "#1d8e72",
+};
+
+/** Coloured track: each band's share of 0-100 in its colour. */
+const SLIDER_TRACK = `linear-gradient(to right, ${Object.entries(RATING_BAND_RANGES)
+  .sort((a, b) => a[1][0] - b[1][0])
+  .map(([k, [lo, hi]]) => `${BAND_COLOR[k] ?? "#9ca3af"} ${lo}% ${Math.min(hi + 1, 100)}%`)
+  .join(", ")})`;
+
 function SubmitButton() {
   const { pending } = useFormStatus();
   const confirm = useConfirm();
@@ -88,12 +108,48 @@ function RatingQuestion({
               value={v}
               required
               checked={selectedBand === v}
-              onChange={() => setSelectedBand(v)}
+              onChange={() => {
+                setSelectedBand(v);
+                const [lo, hi] = RATING_BAND_RANGES[v];
+                if (enteredNumber == null || enteredNumber < lo || enteredNumber > hi) setPercentText(`${lo}%`);
+              }}
               className="mt-0.5 text-primary focus:ring-primary"
             />
             <span className="font-medium">{l}</span>
           </label>
         ))}
+      </div>
+      <div className="mb-2 rounded-xl border border-border bg-gray-50/70 px-3 pb-2 pt-3">
+        <div className="flex items-center gap-3">
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={enteredNumber ?? (range ? range[0] : 0)}
+            aria-label="Percentage"
+            onChange={(e) => {
+              let v = Number(e.target.value);
+              if (!bandFor(v)) v = (enteredNumber ?? 0) < v ? v + 1 : v - 1; // skip 90%
+              setPercentText(`${v}%`);
+              const b = bandFor(v);
+              if (b) setSelectedBand(b);
+            }}
+            className="pme-slider h-2 flex-1 cursor-pointer appearance-none rounded-full"
+            style={{ background: SLIDER_TRACK, opacity: enteredNumber == null ? 0.55 : 1 }}
+          />
+          <span className="w-12 text-right text-sm font-semibold tabular-nums text-text-primary">
+            {enteredNumber == null ? "–" : `${enteredNumber}%`}
+          </span>
+        </div>
+        <div className="relative mr-[3.75rem] mt-1 h-3 text-[10px] text-text-muted">
+          {[0, 50, 60, 70, 80, 90, 100].map((t) => (
+            <span key={t} className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${t}%` }}>
+              {t}
+            </span>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-text-muted">Slide to set the percentage, or type it below. The rating follows the slider.</p>
       </div>
       <input
         ref={percentRef}
