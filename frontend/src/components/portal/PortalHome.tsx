@@ -24,8 +24,11 @@ export interface PortalTask {
 const ICON: Record<PortalApp["key"], LucideIcon> = { master: Database, ldms: GraduationCap, appraisal: ClipboardCheck };
 
 /** Card backgrounds (a photo can replace these later). */
+/** Cards with a photo (no big faint icon on top of those). */
+const PHOTO = new Set<PortalApp["key"]>(["ldms"]);
+
 const ART: Record<PortalApp["key"], string> = {
-  ldms: "radial-gradient(120% 140% at 85% 10%, #22b8e6 0%, transparent 55%), linear-gradient(135deg, #0a2d5e 0%, #1b75bc 100%)",
+  ldms: "url(/portal/ldms.webp), linear-gradient(135deg, #0a2d5e 0%, #1b75bc 100%)",
   appraisal: "radial-gradient(120% 140% at 85% 10%, #34d399 0%, transparent 55%), linear-gradient(135deg, #064e3b 0%, #1d8e72 100%)",
   master: "radial-gradient(120% 140% at 85% 10%, #818cf8 0%, transparent 55%), linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)",
 };
@@ -212,8 +215,11 @@ export function PortalHome({
                     className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-105"
                     style={{ backgroundImage: ART[a.key], backgroundSize: "cover", backgroundPosition: "center" }}
                   />
-                  <Icon aria-hidden size={180} strokeWidth={1} className="absolute -right-6 -top-6 text-white/10 transition-transform duration-700 group-hover:-rotate-6" />
-                  <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-transparent" />
+                  {!PHOTO.has(a.key) && <Icon aria-hidden size={180} strokeWidth={1} className="absolute -right-6 -top-6 text-white/10 transition-transform duration-700 group-hover:-rotate-6" />}
+                  <div
+                    aria-hidden
+                    className={`absolute inset-0 bg-gradient-to-r ${PHOTO.has(a.key) ? "from-[#061a3a]/90 via-[#061a3a]/65 to-[#061a3a]/10" : "from-black/65 via-black/35 to-transparent"}`}
+                  />
                   <div className="relative flex h-full max-w-md flex-col justify-end p-6 text-white">
                     {a.badge && (
                       <span className="mb-auto self-start rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-medium backdrop-blur">{a.badge}</span>
