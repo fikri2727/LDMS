@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { Check, Eye, EyeOff, KeyRound, Lock, Sparkles } from "lucide-react";
 import { setFirstPassword } from "@/app/welcome/actions";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -21,7 +20,11 @@ export function WelcomeSetup({ staffName, staffNo, next }: { staffName: string; 
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const router = useRouter();
+  const fallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Leaving the page (the normal case after saving) cancels the backup jump.
+  useEffect(() => () => {
+    if (fallback.current) clearTimeout(fallback.current);
+  }, []);
 
   const rules = [
     { ok: pw.length >= 6, text: "At least 6 characters" },
@@ -34,14 +37,15 @@ export function WelcomeSetup({ staffName, staffNo, next }: { staffName: string; 
     e.preventDefault();
     if (!ready) return;
     setError(null);
+    const target = next ?? "/home?tour=1";
+    // Backup: if the page has not moved on a few seconds after saving, go there directly.
+    fallback.current = setTimeout(() => window.location.assign(target), 6000);
     start(async () => {
-      const err = await setFirstPassword(pw, confirm);
+      const err = await setFirstPassword(pw, confirm, next);
       if (err) {
+        if (fallback.current) clearTimeout(fallback.current);
         setError(err);
-        return;
       }
-      router.replace(next ?? "/home?tour=1");
-      router.refresh();
     });
   }
 
