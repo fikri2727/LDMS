@@ -10,11 +10,12 @@ from app.models import (
     AttendanceStatus,
     Ojt,
     ParticipateOjt,
+    RoleType,
     StaffStatus,
     TrainerType,
     User,
 )
-from app.rbac import can_evaluate_on_behalf, can_manage_ojt
+from app.rbac import can_evaluate_on_behalf, can_manage_ojt, can_manage_this_ojt
 from app.serialize import Sel, ser
 from app.services.excel import normalize_staff_no, parse_ojt_excel
 from app.services.survey import apply_ojt_survey_answers, department_snapshot
@@ -87,6 +88,9 @@ def ojt_list(db: DB, user: CurrentUser):
     )
     if not manage:
         q = q.where(Ojt.participants.any(ParticipateOjt.user_id == user.id))
+    elif user.role_type != RoleType.ADMIN:
+        # Clerk: only the OJT records they keyed in or uploaded. Admin sees every record.
+        q = q.where(Ojt.created_by_user_id == user.id)
     ojts = db.scalars(q).unique().all()
     if not manage:
         return ser(ojts)
@@ -117,12 +121,13 @@ def ojt_detail(ojt_id: int, db: DB, user: CurrentUser):
     )
     if o is None:
         raise HTTPException(404, "OJT record not found.")
-    manage = can_manage_ojt(user)
+    manage = can_manage_this_ojt(user, o.created_by_user_id)
     participants = sorted(o.participants, key=lambda p: p.user.staff_name)
     # Regular staff only receive their own participation row — not the full roster.
     visible = participants if manage else [p for p in participants if p.user_id == user.id]
     out = ser(o)
     out["participants"] = ser(visible, {"user": True, "clerk": ("id", "staffNo", "staffName")})
+    out["canManage"] = manage
 
     staff_options = []
     if manage:
@@ -135,7 +140,7 @@ def ojt_detail(ojt_id: int, db: DB, user: CurrentUser):
 def ojt_basic(ojt_id: int, db: DB, user: CurrentUser):
     """Own fields for the Edit form — managers, or the staff member who created it."""
     o = _get_ojt(db, ojt_id)
-    if not can_manage_ojt(user) and o.created_by_user_id != user.id:
+    if not can_manage_this_ojt(user, o.created_by_user_id) and o.created_by_user_id != user.id:
         raise HTTPException(403, "You do not have permission to edit this OJT record.")
     return ser(o)
 
@@ -149,7 +154,7 @@ def participation_detail(ojt_id: int, participation_id: int, db: DB, user: Curre
     )
     if p is None or p.ojt_id != ojt_id:
         raise HTTPException(404, "Not found.")
-    if p.user_id != user.id and not can_manage_ojt(user):
+    if p.user_id != user.id and not can_manage_this_ojt(user, p.ojt.created_by_user_id):
         raise HTTPException(403, "You do not have permission to view this evaluation.")
     return ser(p, {"ojt": True, "user": ("id", "staffNo", "staffName")})
 
@@ -315,7 +320,7 @@ def confirm_ojt_excel(form: Form, db: DB, user: CurrentUser):
 def update_ojt(ojt_id: int, form: Form, db: DB, user: CurrentUser):
     o = _get_ojt(db, ojt_id)
     manage = can_manage_ojt(user)
-    if not manage and o.created_by_user_id != user.id:
+    if not can_manage_this_ojt(user, o.created_by_user_id) and o.created_by_user_id != user.id:
         raise HTTPException(403, "You do not have permission to edit this OJT record.")
     for k, v in _read_ojt_fields(form).items():
         setattr(o, k, v)
@@ -327,7 +332,7 @@ def update_ojt(ojt_id: int, form: Form, db: DB, user: CurrentUser):
 def delete_ojt(ojt_id: int, db: DB, user: CurrentUser):
     o = _get_ojt(db, ojt_id)
     manage = can_manage_ojt(user)
-    if not manage and o.created_by_user_id != user.id:
+    if not can_manage_this_ojt(user, o.created_by_user_id) and o.created_by_user_id != user.id:
         raise HTTPException(403, "You do not have permission to delete this OJT record.")
     db.delete(o)
     db.commit()
@@ -336,12 +341,12 @@ def delete_ojt(ojt_id: int, db: DB, user: CurrentUser):
 
 @router.post("/{ojt_id}/participants")
 def add_participant(ojt_id: int, form: Form, db: DB, user: CurrentUser):
-    if not can_manage_ojt(user):
+    o = _get_ojt(db, ojt_id)
+    if not can_manage_this_ojt(user, o.created_by_user_id):
         raise HTTPException(403, "You do not have permission to add participants.")
     user_id = fint(form, "userId")
     if not user_id:
         raise bad("Please select a staff member.")
-    _get_ojt(db, ojt_id)
     participant = db.scalar(select(User).options(joinedload(User.department)).where(User.id == user_id))
     if participant is None:
         raise bad("Staff member not found.")
@@ -359,7 +364,7 @@ def remove_participant(ojt_id: int, participation_id: int, db: DB, user: Current
     p = db.get(ParticipateOjt, participation_id)
     if p is None or p.ojt_id != ojt_id:
         raise HTTPException(404, "Participant not found.")
-    if p.user_id != user.id and not can_manage_ojt(user):
+    if p.user_id != user.id and not can_manage_this_ojt(user, p.ojt.created_by_user_id):
         raise HTTPException(403, "You do not have permission to remove this participant.")
     db.delete(p)
     db.commit()

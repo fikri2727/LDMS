@@ -23,6 +23,13 @@ def can_manage_ojt(u: User) -> bool:
     return u.role_type in (RoleType.ADMIN, RoleType.CLERK)
 
 
+def can_manage_this_ojt(u: User, created_by_user_id: int | None) -> bool:
+    """One OJT record: Admin manages every record; a Clerk only the records they keyed in or uploaded."""
+    if u.role_type == RoleType.ADMIN:
+        return True
+    return u.role_type == RoleType.CLERK and created_by_user_id == u.id
+
+
 def has_org_wide_view(u: User) -> bool:
     """Whether this user may view org-wide dashboard data vs. own department only."""
     return u.role_type == RoleType.ADMIN

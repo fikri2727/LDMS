@@ -132,9 +132,10 @@ export default async function OjtDetailPage({ params }: { params: Promise<{ id: 
   const ojtId = Number(id);
 
   // Staff only receive their own participation row; managers get the full roster + staff options.
-  const { ojt, staffOptions } = await api.get<{ ojt: Ojt & { participants: ParticipantRow[] }; staffOptions: StaffOption[] }>(`/api/ojt/${ojtId}`);
+  const { ojt, staffOptions } = await api.get<{ ojt: Ojt & { participants: ParticipantRow[]; canManage?: boolean }; staffOptions: StaffOption[] }>(`/api/ojt/${ojtId}`);
 
-  const manage = canManageOjt(session);
+  // Admin manages every OJT; a Clerk only the ones they keyed in or uploaded (the API decides).
+  const manage = ojt.canManage ?? canManageOjt(session);
   const onBehalf = canEvaluateOnBehalf(session);
   const canEdit = manage || ojt.createdByUserId === session.userId;
   const backHref = manage ? "/training/ojt" : "/training";

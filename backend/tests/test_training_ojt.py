@@ -274,3 +274,32 @@ def test_ojt_excel_review_then_confirm(admin_client, db, client, staff_user):
     login_as(client, staff_user)
     assert client.post("/api/ojt/upload/preview", files={"file": ("o.xlsx", buf.getvalue())}).status_code == 403
     assert client.post("/api/ojt/upload/confirm", data={**form, "staffNo": [active[0].staff_no]}).status_code == 403
+
+
+def test_clerk_only_sees_own_ojt(admin_client, client, db, admin, staff_user):
+    form = {"title": "clerk scope", "venue": "plant", "trainerType": "INTERNAL", "trainerName": "x",
+            "startDate": "2026-05-01", "endDate": "2026-05-01", "startTime": "09:00", "endTime": "12:00"}
+    admin_oid = admin_client.post("/api/ojt", data=form).json()["id"]
+    clerks = db.query(User).filter(User.status == "ACTIVE", User.id != admin.id).limit(2).all()
+    for c in clerks:
+        c.role_type = "CLERK"
+    db.flush()
+    clerk, other_clerk = clerks
+    login_as(client, other_clerk)
+    other_oid = client.post("/api/ojt", data=form).json()["id"]
+    login_as(client, clerk)
+    mine_oid = client.post("/api/ojt", data=form).json()["id"]
+
+    ids = {o["id"] for o in client.get("/api/ojt").json()}
+    assert mine_oid in ids and admin_oid not in ids and other_oid not in ids
+    assert client.get(f"/api/ojt/{mine_oid}").json()["ojt"]["canManage"] is True
+    d = client.get(f"/api/ojt/{other_oid}").json()
+    assert d["ojt"]["canManage"] is False and d["staffOptions"] == []
+    assert client.post(f"/api/ojt/{other_oid}/participants", data={"userId": str(staff_user.id)}).status_code == 403
+    assert client.post(f"/api/ojt/{other_oid}", data=form).status_code == 403
+    assert client.delete(f"/api/ojt/{other_oid}").status_code == 403
+    assert client.post(f"/api/ojt/{mine_oid}/participants", data={"userId": str(staff_user.id)}).status_code == 200
+
+    login_as(client, admin)
+    ids = {o["id"] for o in client.get("/api/ojt").json()}
+    assert {admin_oid, other_oid, mine_oid} <= ids
