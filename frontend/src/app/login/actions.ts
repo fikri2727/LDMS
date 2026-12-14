@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { API_URL, SESSION_COOKIE } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
+import { KEEP_DEFAULT_COOKIE } from "@/lib/guard";
 
 export interface LoginState {
   error?: string;
@@ -46,6 +47,7 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     path: "/",
   });
 
+  (await cookies()).delete(KEEP_DEFAULT_COOKIE); // every sign-in asks again
   const next = safeNext(formData.get("next"));
   // First sign-in (still on the first-time password): choose a password, then continue.
   if (me.passwordIsDefault) redirect(next ? `/welcome?next=${encodeURIComponent(next)}` : "/welcome");

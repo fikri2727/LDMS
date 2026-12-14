@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { Check, Eye, EyeOff, KeyRound, Lock, Sparkles } from "lucide-react";
-import { setFirstPassword } from "@/app/welcome/actions";
+import { keepFirstPassword, setFirstPassword } from "@/app/welcome/actions";
 import { LogoutButton } from "@/components/LogoutButton";
 
 const FIRST_TIME_PASSWORD = "P@ss1234";
@@ -156,7 +156,18 @@ export function WelcomeSetup({ staffName, staffNo, next }: { staffName: string; 
             )}
           </button>
         </form>
-        <p className="mt-4 text-center text-[11px] text-text-muted">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => start(() => keepFirstPassword(next))}
+          className="mt-3 w-full rounded-lg py-2 text-sm font-medium text-text-secondary hover:bg-gray-50 disabled:opacity-50"
+        >
+          Keep the first-time password for now
+        </button>
+        <p className="text-center text-[11px] text-text-muted">
+          You will be asked again next time you sign in. Anyone who knows P@ss1234 could open your account, so change it soon.
+        </p>
+        <p className="mt-3 text-center text-[11px] text-text-muted">
           Forgot it later? Ask HR to reset it to the first-time password.
         </p>
       </div>
