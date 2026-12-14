@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BarChart3, ClipboardCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { fmt } from "@/lib/appraisal";
@@ -34,8 +35,11 @@ const NEXT_TEXT: Record<string, (m: StaffRow) => string> = {
   done: () => "Your appraisal is complete.",
 };
 
-export default async function AppraisalHome() {
+export default async function AppraisalHome({ searchParams }: { searchParams: Promise<{ stay?: string }> }) {
   const h = await api.get<Home>("/api/appraisal/home");
+  // HR admins with no appraisal work of their own (e.g. the System Administrator) go straight to HR admin.
+  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0;
+  if (h.hr && nothingHere && (await searchParams).stay !== "1") redirect("/appraisal/admin");
   const year = h.cycle?.year;
 
   return (

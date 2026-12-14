@@ -292,7 +292,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
 
   return (
     <div>
-      <Link href="/appraisal" className="mb-4 inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
+      <Link href="/appraisal?stay=1" className="mb-4 inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
         <ArrowLeft size={15} /> Back to appraisal home
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-3">
