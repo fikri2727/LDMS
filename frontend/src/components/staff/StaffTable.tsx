@@ -2,9 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { Crown, Trash2 } from "lucide-react";
+import { Crown, KeyRound, Trash2 } from "lucide-react";
 import { DESIGNATION_LABELS } from "@/lib/labels";
-import { deleteStaff } from "@/app/(app)/staff/actions";
+import { deleteStaff, resetPassword } from "@/app/(app)/staff/actions";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 import { SortableTh, type SortDir } from "@/components/ui/SortableTh";
 
@@ -38,6 +38,7 @@ const SORT_ACCESSORS: Record<SortKey, (r: StaffRow) => string | number> = {
 
 export function StaffTable({ staff }: { staff: StaffRow[] }) {
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [sortKey, setSortKey] = useState<SortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -64,6 +65,20 @@ export function StaffTable({ staff }: { staff: StaffRow[] }) {
     }
   }
 
+  async function handleReset(id: number, name: string, staffNo: string) {
+    if (!(await confirm(`Reset ${name}'s password to the first-time password (P@ss1234)? They will choose a new one at their next sign-in.`))) return;
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      try {
+        await resetPassword(id);
+        setNotice(`${name} (${staffNo}) can now sign in with P@ss1234.`);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not reset the password.");
+      }
+    });
+  }
+
   async function handleDelete(id: number, name: string) {
     if (!(await confirm(`Permanently delete ${name}'s staff record? This cannot be undone.`))) return;
     setError(null);
@@ -83,6 +98,11 @@ export function StaffTable({ staff }: { staff: StaffRow[] }) {
 
   return (
     <div>
+      {notice && (
+        <p role="status" className="mb-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+          ✓ {notice}
+        </p>
+      )}
       {error && (
         <p className="mb-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
           {error}
@@ -142,7 +162,16 @@ export function StaffTable({ staff }: { staff: StaffRow[] }) {
                     {s.passwordIsDefault ? "Default" : "Changed"}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <button
+                    disabled={pending}
+                    onClick={() => handleReset(s.id, s.staffName, s.staffNo)}
+                    title="Reset password to P@ss1234"
+                    aria-label={`Reset ${s.staffName}'s password`}
+                    className="p-1.5 text-text-muted hover:text-amber-600 disabled:opacity-60"
+                  >
+                    <KeyRound size={15} />
+                  </button>
                   <button
                     disabled={pending}
                     onClick={() => handleDelete(s.id, s.staffName)}

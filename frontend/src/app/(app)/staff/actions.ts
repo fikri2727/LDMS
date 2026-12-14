@@ -43,6 +43,7 @@ export async function updateStaff(id: number, formData: FormData): Promise<Staff
 export async function resetPassword(id: number) {
   await api.post(`/api/staff/${id}/reset-password`);
   revalidatePath(`/staff/${id}`);
+  revalidatePath("/staff");
 }
 
 export async function deleteStaff(id: number) {
