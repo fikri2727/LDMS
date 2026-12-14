@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
 import { KEEP_DEFAULT_COOKIE } from "@/lib/guard";
+import { getSession } from "@/lib/session";
 
 /**
  * Sets the first password, then goes straight on (the requested page, or the home screen with its tour).
@@ -19,13 +20,18 @@ export async function setFirstPassword(newPassword: string, confirmPassword: str
   redirect(safeNext(next) ?? "/home?tour=1"); // outside the try: redirect() works by throwing
 }
 
-/** Keep the first-time password for now: no more asking until the next sign-in. */
+/** Keep the first-time password: this person is not asked again on this computer (they can change it in My account). */
 export async function keepFirstPassword(next: string | null) {
-  (await cookies()).set(KEEP_DEFAULT_COOKIE, "1", {
+  const session = await getSession();
+  if (!session) redirect("/login");
+  const jar = await cookies();
+  const kept = (jar.get(KEEP_DEFAULT_COOKIE)?.value ?? "").split(",").filter(Boolean);
+  jar.set(KEEP_DEFAULT_COOKIE, [...new Set([...kept, session.staffNo])].slice(-30).join(","), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-  }); // no maxAge: gone when the browser closes
+    maxAge: 60 * 60 * 24 * 365, // a year
+  });
   redirect(safeNext(next) ?? "/home?tour=1");
 }

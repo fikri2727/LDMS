@@ -2,8 +2,15 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 
-/** Set when someone chose "Keep the first-time password for now" (cleared at sign-in and sign-out). */
+/**
+ * Staff numbers (on this computer) who chose "Keep the first-time password for now".
+ * They are not asked again; they can still change it in My account.
+ */
 export const KEEP_DEFAULT_COOKIE = "ldms_keep_default_pw";
+
+export function keptDefault(cookieValue: string | undefined, staffNo: string) {
+  return (cookieValue ?? "").split(",").includes(staffNo);
+}
 
 export async function requireSession() {
   const session = await getSession();
@@ -11,7 +18,7 @@ export async function requireSession() {
     redirect("/login");
   }
   // Still on the first-time password: choose your own before using anything.
-  if (session.passwordIsDefault && !(await cookies()).get(KEEP_DEFAULT_COOKIE)) {
+  if (session.passwordIsDefault && !keptDefault((await cookies()).get(KEEP_DEFAULT_COOKIE)?.value, session.staffNo)) {
     redirect("/welcome");
   }
   return session;

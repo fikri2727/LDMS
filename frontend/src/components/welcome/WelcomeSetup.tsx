@@ -162,10 +162,11 @@ export function WelcomeSetup({ staffName, staffNo, next }: { staffName: string; 
           onClick={() => start(() => keepFirstPassword(next))}
           className="mt-3 w-full rounded-lg border-2 border-amber-400 bg-amber-50 py-2.5 text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
         >
-          Keep the first-time password for now
+          Keep the first-time password
         </button>
         <p className="mt-1.5 text-center text-[11px] text-text-muted">
-          You will be asked again next time you sign in. Anyone who knows P@ss1234 could open your account, so change it soon.
+          You will not be asked again. You can change it any time in My account. Anyone who knows P@ss1234 could open your
+          account, so changing it is safer.
         </p>
         <p className="mt-3 text-center text-[11px] text-text-muted">
           Forgot it later? Ask HR to reset it to the first-time password.
