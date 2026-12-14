@@ -104,7 +104,7 @@ export function PortalHome({
             />
           </Link>
           <span className="hidden h-6 w-px bg-white/40 sm:block" />
-          <span className="hidden text-sm font-medium text-white/90 sm:block">TAMCO Staff Portal</span>
+          <span className="hidden text-sm font-medium text-white/90 sm:block">TAMCO Learning & Development Portal</span>
           <div className="relative ml-auto" data-tour="portal-user">
             <button
               type="button"
