@@ -91,7 +91,7 @@ export function PortalHome({
           <rect width="100%" height="100%" fill="url(#portal-grid)" />
         </svg>
 
-        <header className="relative z-10 mx-auto flex h-20 max-w-6xl items-center gap-4 px-4">
+        <header className="relative z-30 mx-auto flex h-20 max-w-6xl items-center gap-4 px-4">
           <Link href="/home" aria-label="TAMCO home" className="shrink-0">
             <Image
               src="/tamco-logo.png"
@@ -110,7 +110,7 @@ export function PortalHome({
               type="button"
               onClick={() => setMenu((m) => !m)}
               aria-expanded={menu}
-              className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-white/10"
+              className="relative z-10 flex items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-white/10"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/50 bg-white/15 text-xs font-semibold">
                 {initials(staffName)}
@@ -119,7 +119,10 @@ export function PortalHome({
               <ChevronDown size={16} className={`transition-transform ${menu ? "rotate-180" : ""}`} />
             </button>
             {menu && (
-              <div className="portal-pop absolute right-0 mt-2 w-56 rounded-xl border border-border bg-white p-2 text-text-primary shadow-xl">
+              <button type="button" aria-label="Close menu" tabIndex={-1} onClick={() => setMenu(false)} className="fixed inset-0 z-0 cursor-default" />
+            )}
+            {menu && (
+              <div className="portal-pop absolute right-0 z-10 mt-2 w-56 rounded-xl border border-border bg-white p-2 text-text-primary shadow-xl">
                 <p className="truncate px-2 pt-1 text-sm font-semibold">{staffName}</p>
                 <p className="px-2 pb-2 text-xs text-text-muted">{staffNo}</p>
                 <Link href="/account" className="block rounded-lg px-2 py-1.5 text-sm hover:bg-gray-50">
