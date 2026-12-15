@@ -68,7 +68,7 @@ export function Sidebar({
           ? [
               // Staff don't all know the short names: spell them out (admins keep OJT / PME).
               { href: "/training", label: "My Training" },
-              { href: "/training/ojt", label: "On-the-Job Training" },
+              { href: "/training/ojt", label: "On Job Training" },
               ...(isSupervisor ? [{ href: "/training/pme", label: "Evaluate My Staff (PME)" }] : []),
             ]
           : undefined,

@@ -14,7 +14,7 @@ export const PME_QUESTIONS = {
     number: 1,
     section: "Learning Level",
     question:
-      "Evaluate employees Knowledge Sharing Sessions (KSS) and On-the-Job Training (OJT) conducted for their teams after attending training",
+      "Evaluate employees Knowledge Sharing Sessions (KSS) and On Job Training (OJT) conducted for their teams after attending training",
   },
   level2: {
     number: 2,
@@ -33,4 +33,4 @@ export const PME_QUESTIONS = {
   },
 } as const;
 
-export const PME_OJT_QUESTION = "Please confirm whether the On-the-Job Training (OJT) has been conducted.";
+export const PME_OJT_QUESTION = "Please confirm whether the On Job Training (OJT) has been conducted.";

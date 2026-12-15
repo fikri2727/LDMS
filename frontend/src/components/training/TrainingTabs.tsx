@@ -25,7 +25,7 @@ export function TrainingTabs({
       ]
     : [
         { href: "/training", label: "My Training" },
-        ...(ojtManage ? [{ href: "/training/ojt", label: "On-the-Job Training" }] : []),
+        ...(ojtManage ? [{ href: "/training/ojt", label: "On Job Training" }] : []),
         ...(isSupervisor ? [{ href: "/training/pme", label: "Evaluate My Staff (PME)" }] : []),
       ];
 

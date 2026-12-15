@@ -63,7 +63,7 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
   const L = "LDMS";
   const tasks: PortalTask[] = [
     { href: "/training", title: admin ? "Training records" : "My training record", app: L },
-    { href: "/training/ojt", title: admin ? "OJT training" : "On-the-Job Training (OJT)", app: L },
+    { href: "/training/ojt", title: admin ? "OJT training" : "On Job Training (OJT)", app: L },
     { href: "/elearning/learner", title: "E-Learning: my courses", app: L },
     { href: "/requisition", title: "Staff training requisition", app: L },
     ...(admin || session.isSupervisor

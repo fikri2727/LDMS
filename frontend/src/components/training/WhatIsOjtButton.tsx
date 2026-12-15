@@ -295,8 +295,8 @@ function OjtInfo({
 
       <p className="mt-3 text-sm text-text-primary">
         {t(
-          "OJT (On-the-Job Training) is learning at work, during working hours, from a colleague, supervisor or another department. Each OJT counts toward your 16 training hours a year.",
-          "OJT (On-the-Job Training) ialah pembelajaran di tempat kerja, semasa waktu kerja, daripada rakan sekerja, penyelia atau jabatan lain. Setiap OJT dikira dalam 16 jam latihan setahun anda.",
+          "OJT (On Job Training) is learning at work, during working hours, from a colleague, supervisor or another department. Each OJT counts toward your 16 training hours a year.",
+          "OJT (On Job Training) ialah pembelajaran di tempat kerja, semasa waktu kerja, daripada rakan sekerja, penyelia atau jabatan lain. Setiap OJT dikira dalam 16 jam latihan setahun anda.",
         )}
       </p>
       <button

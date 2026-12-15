@@ -65,7 +65,7 @@ const TUTORIALS: { path: RegExp; steps: TutorialStep[] }[] = [
       {
         target: "add-my-ojt",
         title: "Add My OJT",
-        text: "Attended On-the-Job Training that nobody keyed in? Click here to add it yourself. Not sure if it counts? Click What is OJT? beside it.",
+        text: "Attended On Job Training that nobody keyed in? Click here to add it yourself. Not sure if it counts? Click What is OJT? beside it.",
       },
     ],
   },
@@ -75,7 +75,7 @@ const TUTORIALS: { path: RegExp; steps: TutorialStep[] }[] = [
       {
         target: "ojt-title",
         title: "OJT title",
-        text: "Type the name of the On-the-Job Training.",
+        text: "Type the name of the On Job Training.",
       },
       {
         target: "ojt-venue",
