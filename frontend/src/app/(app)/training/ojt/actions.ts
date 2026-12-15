@@ -96,6 +96,17 @@ export async function undoOjtAbsent(ojtId: number, participationId: number) {
   revalidatePath("/training/ojt");
 }
 
+/** Admin: complete everyone still pending, without ratings. */
+export async function completeAllOjt(ojtId: number) {
+  return guard(async () => {
+    const r = await api.post<{ count: number }>(`/api/ojt/${ojtId}/complete-all`);
+    revalidatePath(`/training/ojt/${ojtId}`);
+    revalidatePath("/training/ojt");
+    revalidatePath("/training");
+    return r;
+  });
+}
+
 /** The participant evaluates their own before/after skill survey. */
 export async function submitOjtSurvey(ojtId: number, participationId: number, formData: FormData) {
   await api.post(`/api/ojt/${ojtId}/participants/${participationId}/survey`, formData);

@@ -35,7 +35,8 @@ def _verify(db: DB, finder, target_id: int, staff_id: str) -> dict:
         return {"error": NOT_FOUND_MESSAGE}
     participation, user = result
     db.commit()  # auto-enrollment
-    if participation.attendance == AttendanceStatus.COMPLETED:
+    # An OJT an admin marked complete without an evaluation can still be evaluated.
+    if participation.attendance == AttendanceStatus.COMPLETED and getattr(participation, "evaluated", True):
         return {"alreadyCompleted": True, "staffName": user.staff_name}
     return {"verified": True, "staffNo": user.staff_no, "staffName": user.staff_name}
 
@@ -90,7 +91,7 @@ def submit_ojt_survey(ojt_id: int, form: Form, db: DB):
     if result is None:
         raise bad(NOT_FOUND_MESSAGE)
     participation, _ = result
-    if participation.attendance == AttendanceStatus.COMPLETED:
+    if participation.attendance == AttendanceStatus.COMPLETED and participation.evaluated:
         raise bad("This evaluation has already been submitted.")
     apply_ojt_survey_answers(db, participation, form)
     db.commit()

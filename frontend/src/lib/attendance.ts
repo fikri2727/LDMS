@@ -25,3 +25,7 @@ export function attendedDaysLabel(attendedDays: number[] | null | undefined, tot
 export function dayDate(startDate: Date, day: number): string {
   return format(addDays(startDate, day - 1), "d MMM");
 }
+
+/** OJT completed by an admin ("Mark all as complete") with no evaluation yet: it can still be filled in. */
+export const ojtNotEvaluated = (p: { attendance: string; q1?: string | null; q2?: number | null; q3?: number | null }) =>
+  p.attendance === "COMPLETED" && !p.q1 && p.q2 == null && p.q3 == null;

@@ -6,7 +6,7 @@ import { canManageTraining } from "@/lib/rbac";
 import { api } from "@/lib/api";
 import { PROGRAM_LABELS } from "@/lib/labels";
 import { computeDays, computeHours } from "@/lib/training-code";
-import { attendedDayCount } from "@/lib/attendance";
+import { attendedDayCount, ojtNotEvaluated } from "@/lib/attendance";
 import { MyTrainingTable, type MyTrainingRow } from "@/components/training/MyTrainingTable";
 import { MyTrainingStats } from "@/components/training/MyTrainingStats";
 import { WhatIsOjtButton } from "@/components/training/WhatIsOjtButton";
@@ -107,7 +107,7 @@ export default async function TrainingIndexPage() {
         totalHours: o.totalDay * o.totalHour,
         status,
         evaluateHref:
-          participant && status === "PENDING" ? `/training/ojt/${o.id}/survey/${participant.id}` : null,
+          participant && (status === "PENDING" || ojtNotEvaluated(participant)) ? `/training/ojt/${o.id}/survey/${participant.id}` : null,
         editHref: isOwner ? `/training/ojt/${o.id}/edit` : null,
         certificateHref: null,
       };

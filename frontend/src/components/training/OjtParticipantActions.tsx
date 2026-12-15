@@ -8,6 +8,7 @@ export function OjtParticipantActions({
   onRemove,
   attendance,
   canMarkAbsent = false,
+  completedNoRating = false,
   onMarkAbsent,
   onUndoAbsent,
 }: {
@@ -15,6 +16,8 @@ export function OjtParticipantActions({
   attendance?: string;
   /** OJT managers only: Mark absent (pending) / Undo absent (absent). */
   canMarkAbsent?: boolean;
+  /** Completed with "Mark all as complete" (no answers), so it can be undone. */
+  completedNoRating?: boolean;
   onMarkAbsent?: () => Promise<void>;
   onUndoAbsent?: () => Promise<void>;
 }) {
@@ -35,10 +38,10 @@ export function OjtParticipantActions({
           <UserX size={15} />
         </button>
       )}
-      {canMarkAbsent && attendance === "ABSENT" && onUndoAbsent && (
+      {canMarkAbsent && (attendance === "ABSENT" || completedNoRating) && onUndoAbsent && (
         <button
           disabled={pending}
-          title="Undo absent (back to pending evaluation)"
+          title={`Undo ${completedNoRating ? "complete" : "absent"} (back to pending evaluation)`}
           onClick={() => startTransition(onUndoAbsent)}
           className="p-1.5 text-gray-400 hover:text-primary-dark"
         >

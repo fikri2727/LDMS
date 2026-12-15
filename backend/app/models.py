@@ -374,6 +374,11 @@ class ParticipateOjt(Base):
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     clerk: Mapped[User | None] = relationship(foreign_keys=[clerk_id])
 
+    @property
+    def evaluated(self) -> bool:
+        """Has answers. False for people completed with "Mark all as complete": they can still evaluate later."""
+        return bool(self.q1) or self.q2 is not None or self.q3 is not None
+
 
 # ---------- PME (Performance Monitoring Evaluation) ----------
 

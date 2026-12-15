@@ -8,6 +8,7 @@ export function OjtParticipantActionsWrapper({
   onRemove,
   attendance,
   canMarkAbsent = false,
+  completedNoRating = false,
   onMarkAbsent,
   onUndoAbsent,
 }: {
@@ -16,6 +17,7 @@ export function OjtParticipantActionsWrapper({
   onRemove: (ojtId: number, participationId: number) => Promise<void>;
   attendance?: string;
   canMarkAbsent?: boolean;
+  completedNoRating?: boolean;
   onMarkAbsent?: (ojtId: number, participationId: number) => Promise<void>;
   onUndoAbsent?: (ojtId: number, participationId: number) => Promise<void>;
 }) {
@@ -24,6 +26,7 @@ export function OjtParticipantActionsWrapper({
       onRemove={() => onRemove(ojtId, participationId)}
       attendance={attendance}
       canMarkAbsent={canMarkAbsent}
+      completedNoRating={completedNoRating}
       onMarkAbsent={onMarkAbsent ? () => onMarkAbsent(ojtId, participationId) : undefined}
       onUndoAbsent={onUndoAbsent ? () => onUndoAbsent(ojtId, participationId) : undefined}
     />

@@ -393,12 +393,27 @@ def mark_absent(ojt_id: int, participation_id: int, db: DB, user: CurrentUser):
 
 @router.post("/{ojt_id}/participants/{participation_id}/present")
 def undo_absent(ojt_id: int, participation_id: int, db: DB, user: CurrentUser):
-    """Undo Absent: back to pending evaluation."""
+    """Undo Absent, or undo "Mark all as complete" (completed with no answers): back to pending evaluation."""
     p = _managed_participant(db, ojt_id, participation_id, user)
-    if p.attendance == AttendanceStatus.ABSENT:
+    if p.attendance == AttendanceStatus.ABSENT or (p.attendance == AttendanceStatus.COMPLETED and not p.evaluated):
         p.attendance = AttendanceStatus.PENDING
         db.commit()
     return {"ok": True}
+
+
+@router.post("/{ojt_id}/complete-all")
+def complete_all(ojt_id: int, db: DB, user: CurrentUser):
+    """Complete everyone still pending, without ratings: they can still evaluate later. Absent and already
+    evaluated people are left alone."""
+    o = _get_ojt(db, ojt_id)
+    if not can_evaluate_on_behalf(user):
+        raise HTTPException(403, "Only an Admin can mark everyone as complete.")
+    pending = [p for p in o.participants if p.attendance == AttendanceStatus.PENDING]
+    for p in pending:
+        p.attendance = AttendanceStatus.COMPLETED
+        p.clerk_id = user.id  # shown as "Key In By"
+    db.commit()
+    return {"ok": True, "count": len(pending)}
 
 
 @router.post("/{ojt_id}/participants/{participation_id}/survey")
@@ -410,7 +425,7 @@ def submit_survey(ojt_id: int, participation_id: int, form: Form, db: DB, user: 
     on_behalf = p.user_id != user.id
     if on_behalf and not can_evaluate_on_behalf(user):
         raise HTTPException(403, "You do not have permission to submit this evaluation.")
-    if p.attendance == AttendanceStatus.COMPLETED:
+    if p.attendance == AttendanceStatus.COMPLETED and p.evaluated:
         raise bad("This evaluation has already been submitted.")
     if on_behalf and p.attendance == AttendanceStatus.ABSENT:
         raise bad("This participant is marked absent.")

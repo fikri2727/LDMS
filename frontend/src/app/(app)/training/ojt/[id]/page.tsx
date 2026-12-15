@@ -6,8 +6,10 @@ import QRCode from "qrcode";
 import { requireSession } from "@/lib/guard";
 import { canEvaluateOnBehalf, canManageOjt } from "@/lib/rbac";
 import { api } from "@/lib/api";
+import { ojtNotEvaluated } from "@/lib/attendance";
 import { TRAINER_TYPE_LABELS } from "@/lib/labels";
 import { AddParticipantForm } from "@/components/training/AddParticipantForm";
+import { CompleteAllButton } from "@/components/training/CompleteAllButton";
 import { OjtParticipantActionsWrapper } from "@/components/training/OjtParticipantActionsWrapper";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import {
@@ -16,7 +18,7 @@ import {
   ParticipantSearchProvider,
   ParticipantSortTh,
 } from "@/components/training/ParticipantSearch";
-import { addOjtParticipant, markOjtAbsent, removeOjtParticipant, undoOjtAbsent } from "@/app/(app)/training/ojt/actions";
+import { addOjtParticipant, completeAllOjt, markOjtAbsent, removeOjtParticipant, undoOjtAbsent } from "@/app/(app)/training/ojt/actions";
 import type { Ojt, ParticipateOjt, StaffOption, User } from "@/lib/db-types";
 
 type ParticipantRow = ParticipateOjt & { user: User; clerk: Pick<User, "id" | "staffNo" | "staffName"> | null };
@@ -80,6 +82,12 @@ function ParticipantTable({
                   <td colSpan={2} className="px-4 py-3">
                     <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-600">Absent</span>
                   </td>
+                ) : ojtNotEvaluated(p) ? (
+                  <td colSpan={2} className="px-4 py-3">
+                    <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                      Completed · not evaluated yet
+                    </span>
+                  </td>
                 ) : (
                   <>
                     <td className="px-4 py-3 text-text-secondary">{p.q2 ?? "—"}</td>
@@ -89,7 +97,7 @@ function ParticipantTable({
                 <td className="px-4 py-3 text-text-secondary">{p.clerk?.staffName ?? "Self"}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-2">
-                    {p.attendance === "PENDING" && (p.userId === currentUserId || onBehalf) && (
+                    {(p.attendance === "PENDING" || ojtNotEvaluated(p)) && (p.userId === currentUserId || onBehalf) && (
                       <Link
                         href={`/training/ojt/${ojtId}/survey/${p.id}`}
                         title={p.userId === currentUserId ? undefined : "Fill in the evaluation on this participant's behalf"}
@@ -98,7 +106,7 @@ function ParticipantTable({
                         Evaluate
                       </Link>
                     )}
-                    {(manage || p.userId === currentUserId) && p.attendance === "COMPLETED" && (
+                    {(manage || p.userId === currentUserId) && p.attendance === "COMPLETED" && !ojtNotEvaluated(p) && (
                       <Link
                         href={`/training/ojt/${ojtId}/survey/${p.id}`}
                         title="View evaluation"
@@ -114,6 +122,7 @@ function ParticipantTable({
                         onRemove={removeOjtParticipant}
                         attendance={p.attendance}
                         canMarkAbsent={manage}
+                        completedNoRating={ojtNotEvaluated(p)}
                         onMarkAbsent={markOjtAbsent}
                         onUndoAbsent={undoOjtAbsent}
                       />
@@ -167,6 +176,8 @@ export default async function OjtDetailPage({ params }: { params: Promise<{ id: 
   const visibleParticipants = manage
     ? ojt.participants
     : ojt.participants.filter((p: ParticipantRow) => p.userId === session.userId);
+
+  const pendingCount = ojt.participants.filter((p: ParticipantRow) => p.attendance === "PENDING").length;
 
   const permanent = visibleParticipants.filter((p: ParticipantRow) => p.user.designation !== "CONTRACT");
   const contract = visibleParticipants.filter((p: ParticipantRow) => p.user.designation === "CONTRACT");
@@ -271,7 +282,12 @@ export default async function OjtDetailPage({ params }: { params: Promise<{ id: 
             <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wide">Participants</h3>
             <ParticipantSearchInput />
           </div>
-          {manage && <AddParticipantForm staffOptions={staffOptions} onAdd={addOjtParticipant.bind(null, ojt.id)} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {manage && onBehalf && pendingCount > 0 && (
+              <CompleteAllButton count={pendingCount} onComplete={completeAllOjt.bind(null, ojt.id)} />
+            )}
+            {manage && <AddParticipantForm staffOptions={staffOptions} onAdd={addOjtParticipant.bind(null, ojt.id)} />}
+          </div>
         </div>
 
         <ParticipantTable title="Permanent Staff" rows={permanent} ojtId={ojtId} currentUserId={session.userId} manage={manage} onBehalf={onBehalf} />

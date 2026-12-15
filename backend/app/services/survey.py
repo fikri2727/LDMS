@@ -73,6 +73,8 @@ def find_or_create_ojt_checkin_participation(db: Session, ojt_id: int, staff_no:
 
 
 def apply_ojt_survey_answers(db: Session, participation: ParticipateOjt, form: FormData) -> None:
+    if participation.attendance == AttendanceStatus.COMPLETED and not participation.evaluated:
+        participation.clerk_id = None  # an admin completed it; the evaluation itself is now keyed in by the staff
     participation.q1 = fstr(form, "q1").strip().upper()
     participation.q2 = _int_or_none(fstr(form, "q2"))
     participation.q3 = _int_or_none(fstr(form, "q3"))

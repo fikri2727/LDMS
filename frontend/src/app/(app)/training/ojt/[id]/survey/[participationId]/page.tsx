@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { requireSession } from "@/lib/guard";
 import { canEvaluateOnBehalf, canManageOjt } from "@/lib/rbac";
 import { api } from "@/lib/api";
+import { ojtNotEvaluated } from "@/lib/attendance";
 import { OjtSurveyForm } from "@/components/training/OjtSurveyForm";
 import { OjtSurveyResults } from "@/components/training/OjtSurveyResults";
 import { OnBehalfBanner } from "@/components/training/OnBehalfBanner";
@@ -33,7 +34,8 @@ export default async function OjtSurveyPage({
   const backHref = manage ? `/training/ojt/${ojtId}` : "/training";
   const backLabel = manage ? "Back to OJT" : "Back to My Training";
 
-  if (participation.attendance === "COMPLETED") {
+  const notEvaluated = ojtNotEvaluated(participation);
+  if (participation.attendance === "COMPLETED" && !notEvaluated) {
     return (
       <div>
         <Link href={backHref} className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary mb-4">
@@ -51,7 +53,7 @@ export default async function OjtSurveyPage({
 
   if (!isOwner) {
     // An admin may fill in a pending participant's evaluation on their behalf.
-    if (!canEvaluateOnBehalf(session) || participation.attendance !== "PENDING") redirect(`/training/ojt/${ojtId}`);
+    if (!canEvaluateOnBehalf(session) || (participation.attendance !== "PENDING" && !notEvaluated)) redirect(`/training/ojt/${ojtId}`);
     return (
       <div>
         <Link href={backHref} className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary mb-4">

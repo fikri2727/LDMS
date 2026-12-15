@@ -331,3 +331,50 @@ def test_ojt_mark_absent_and_undo(admin_client, client, db, staff_user):
     assert db.get(ParticipateOjt, pid).attendance.value == "PENDING"
     login_as(client, staff_user)
     assert client.post(f"/api/ojt/{oid}/participants/{pid}/absent").status_code == 403
+
+
+def test_ojt_mark_all_complete(admin_client, client, db, admin, staff_user):
+    form = {"title": "complete all", "venue": "plant", "trainerType": "INTERNAL", "trainerName": "x",
+            "startDate": "2026-05-01", "endDate": "2026-05-01", "startTime": "09:00", "endTime": "12:00"}
+    oid = admin_client.post("/api/ojt", data=form).json()["id"]
+    others = db.query(User).filter(User.status == "ACTIVE", User.id.notin_([admin.id, staff_user.id])).limit(3).all()
+    pids = []
+    for u in (staff_user, *others):
+        assert admin_client.post(f"/api/ojt/{oid}/participants", data={"userId": str(u.id)}).status_code == 200
+        pids.append(db.query(ParticipateOjt).filter_by(ojt_id=oid, user_id=u.id).one().id)
+    rated, absent = pids[2], pids[3]
+    admin_client.post(f"/api/ojt/{oid}/participants/{rated}/survey", data={"q1": "x", "q2": "1", "q3": "3"})
+    admin_client.post(f"/api/ojt/{oid}/participants/{absent}/absent")
+
+    r = admin_client.post(f"/api/ojt/{oid}/complete-all")
+    assert r.status_code == 200 and r.json()["count"] == 2
+    db.expire_all()
+    state = {i: db.get(ParticipateOjt, i) for i in pids}
+    assert [state[i].attendance.value for i in pids] == ["COMPLETED", "COMPLETED", "COMPLETED", "ABSENT"]
+    assert state[pids[0]].q2 is None and state[pids[0]].clerk_id == admin.id and state[rated].q3 == 3
+
+    # Undo works for those without answers only.
+    for i in (pids[0], rated):
+        assert admin_client.post(f"/api/ojt/{oid}/participants/{i}/present").status_code == 200
+    db.expire_all()
+    assert db.get(ParticipateOjt, pids[0]).attendance.value == "PENDING"
+    assert db.get(ParticipateOjt, rated).attendance.value == "COMPLETED"
+    login_as(client, staff_user)
+    assert client.post(f"/api/ojt/{oid}/complete-all").status_code == 403
+
+    # Completed first, evaluated later: by the staff member, once.
+    login_as(client, admin)
+    assert client.post(f"/api/ojt/{oid}/complete-all").json()["count"] == 1
+    login_as(client, staff_user)
+    url, answers = f"/api/ojt/{oid}/participants/{pids[0]}/survey", {"q1": "cnc", "q2": "2", "q3": "4"}
+    assert client.post(url, data=answers).status_code == 200
+    db.expire_all()
+    p = db.get(ParticipateOjt, pids[0])
+    assert (p.attendance.value, p.q1, p.q2, p.q3, p.clerk_id) == ("COMPLETED", "CNC", 2, 4, None)  # "Self"
+    assert client.post(url, data=answers).status_code == 400
+
+    # Same from the QR code, without signing in.
+    staff_no = others[0].staff_no
+    assert client.post(f"/api/checkin/ojt/{oid}/verify", json={"staffId": staff_no}).json().get("verified")
+    assert client.post(f"/api/checkin/ojt/{oid}/survey", data={"staffNo": staff_no, **answers}).status_code == 200
+    assert client.post(f"/api/checkin/ojt/{oid}/verify", json={"staffId": staff_no}).json().get("alreadyCompleted")
