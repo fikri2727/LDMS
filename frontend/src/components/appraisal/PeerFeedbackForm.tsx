@@ -15,7 +15,7 @@ export interface PeerFormModel {
   questions: { id: string; text: string; short: string; opts: [string, string][] | null }[];
 }
 
-export function PeerFeedbackForm({ no, model }: { no: string; model: PeerFormModel }) {
+export function PeerFeedbackForm({ no, model, probation = false }: { no: string; model: PeerFormModel; probation?: boolean }) {
   const [answers, setAnswers] = useState<Record<string, string>>(model.answers);
   const [errors, setErrors] = useState<string[]>([]);
   const [done, setDone] = useState<string | null>(
@@ -34,7 +34,7 @@ export function PeerFeedbackForm({ no, model }: { no: string; model: PeerFormMod
     }
     setErrors([]);
     start(async () => {
-      const r = await submitPeerFeedback(no, answers);
+      const r = await submitPeerFeedback(no, answers, probation);
       if (r.error) setErrors(r.errors?.length ? r.errors : [r.error]);
       else {
         setDone("Feedback submitted. Thank you.");

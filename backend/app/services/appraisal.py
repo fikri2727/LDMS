@@ -4,8 +4,7 @@
   The same rules live in frontend/src/lib/appraisal.ts for the live score while typing; the server
   recomputes and enforces them on every save and step.
 - Workflow: draft (appraisee) -> appraiser -> hod (Head of Division) -> done.
-- Probation appraisal: the same form for staff on probation, in a shorter flow: draft (appraisee) ->
-  appraiser (the supervisor or the Head of Division approves) -> done. No yearly cycle, no peer feedback.
+- Probation appraisal: exactly the same form and steps, for staff on probation, without a yearly cycle.
 - Staff come from the HR Master. Head of Division = going up the supervisor chain, the last person
   before the CEO; staff reporting straight to the CEO have the CEO.
 """
@@ -334,15 +333,10 @@ def roles_of(me_no: str, emp: Person, status: str = "none", handled: dict | None
     return r
 
 
-def may_act(status: str, emp: Person, me_no: str, probation: bool = False) -> bool:
-    """Whose step it is. A probation appraisal can be approved by the supervisor or the Head of Division."""
-    return owner_no(status, emp) == me_no or (probation and status == "appraiser" and emp.hod == me_no)
-
-
-def editable_groups(status: str, emp: Person, me_no: str, cycle_open: bool, probation: bool = False) -> set[str]:
+def editable_groups(status: str, emp: Person, me_no: str, cycle_open: bool) -> set[str]:
     if not cycle_open or status == "done":
         return set()
-    if may_act(status, emp, me_no, probation):
+    if owner_no(status, emp) == me_no:
         return set(STATUS[status]["edit"])
     if status == "hod" and me_no == emp.no:
         return {"cAppraisee"}
@@ -422,8 +416,6 @@ def action_checks(action: str, data: dict, managers_chosen: int) -> list[str]:
             r["unrated"] > 0 and f"Evaluate every weighted goal ({r['unrated']} still to evaluate).",
             not r["behavComplete"] and f"Rate all 5 behaviours ({5 - r['behavCount']} still to rate).",
         ]
-    elif action == "approveProbation":  # one person reviews and approves
-        out = action_checks("toHod", data, managers_chosen)
     else:
         out = []
     return [m for m in out if m]
@@ -444,12 +436,6 @@ ACTIONS = {
     "approve": ("hod", "done", "approved the appraisal", False),
     "hodBack": ("hod", "appraiser", "sent it back to the appraiser", True),
 }
-# Probation: the staff member fills it in, then the supervisor or Head of Division approves it. That's all.
-PROBATION_ACTIONS = {
-    "submit": ACTIONS["submit"],
-    "approveProbation": ("appraiser", "done", "approved the probation appraisal", False),
-    "backToAppraisee": ACTIONS["backToAppraisee"],
-}
 
 
 def apply_snapshots(action: str, data: dict) -> dict:
@@ -462,8 +448,8 @@ def apply_snapshots(action: str, data: dict) -> dict:
             b["self"] = b.get("rating")
         for g in d.get("devGoals") or []:
             g["selfEval"] = g.get("eval")
-    # Review discussion date = the day the supervisor finished their review (sent it on, or approved it).
-    if action in ("toHod", "approveProbation") or (action == "approve" and not d["dates"]["review"]):
+    # Review discussion date = the day the supervisor finished their review.
+    if action == "toHod" or (action == "approve" and not d["dates"]["review"]):
         d["dates"]["review"] = today_my()
     if action == "toHod":
         for g in d["goals"]:

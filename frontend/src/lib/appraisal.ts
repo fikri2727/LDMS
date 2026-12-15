@@ -49,8 +49,6 @@ export const BEHAVIOURS = [
   { name: "Work Quality & Customer Focus", desc: "Output standards, timeliness, service mindset, reliability." },
 ];
 export const STEPS = ["Appraisee fills in", "Appraiser reviews", "Head of Division discusses and approves"];
-/** Probation appraisal: the same form, but it ends when the supervisor or Head of Division approves. */
-export const PROBATION_STEPS = ["Staff member fills in", "Supervisor or Head of Division approves"];
 /** Link to someone's appraisal (or its report), yearly or probation. */
 export const appraisalHref = (no: string, probation?: boolean, report?: boolean) =>
   `/appraisal/${no}${report ? "/report" : ""}${probation ? "?kind=probation" : ""}`;
@@ -205,8 +203,6 @@ export function actionChecks(action: string, d: AppraisalData, managersChosen: n
       r.unrated > 0 && `Evaluate every weighted goal (${r.unrated} still to evaluate).`,
       !r.behavComplete && `Rate all 5 behaviours (${5 - r.behavCount} still to rate).`,
     ];
-  else if (action === "approveProbation")
-    out = actionChecks("toHod", d, managersChosen, minManagers);
   return out.filter((m): m is string => !!m);
 }
 
@@ -215,10 +211,9 @@ export const ACTION_LABEL: Record<string, string> = {
   toHod: "Send to Head of Division",
   backToAppraisee: "Send back to appraisee",
   approve: "Approve",
-  approveProbation: "Approve",
   hodBack: "Send back to appraiser",
 };
-export const PRIMARY_ACTIONS = new Set(["submit", "toHod", "approve", "approveProbation"]);
+export const PRIMARY_ACTIONS = new Set(["submit", "toHod", "approve"]);
 
 export const PEER_QS = [
   { id: "q1", short: "Collaborates", text: "This person collaborates effectively with others in order to achieve together." },

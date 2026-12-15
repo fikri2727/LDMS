@@ -83,9 +83,9 @@ export async function searchStaff(q: string): Promise<StaffHit[]> {
   }
 }
 
-export async function setPeers(peers: string[]): Promise<ActionResult> {
+export async function setPeers(peers: string[], probation = false): Promise<ActionResult> {
   try {
-    await api.put("/api/appraisal/peers", { peers });
+    await api.put(`/api/appraisal/peers${probation ? "?kind=probation" : ""}`, { peers });
     revalidatePath("/appraisal");
     return { ok: true };
   } catch (e) {
@@ -93,9 +93,9 @@ export async function setPeers(peers: string[]): Promise<ActionResult> {
   }
 }
 
-export async function submitPeerFeedback(no: string, answers: Record<string, string>): Promise<ActionResult> {
+export async function submitPeerFeedback(no: string, answers: Record<string, string>, probation = false): Promise<ActionResult> {
   try {
-    await api.post(`/api/appraisal/peer-form/${encodeURIComponent(no)}`, { answers });
+    await api.post(`/api/appraisal/peer-form/${encodeURIComponent(no)}${probation ? "?kind=probation" : ""}`, { answers });
     revalidatePath("/appraisal");
     return { ok: true };
   } catch (e) {

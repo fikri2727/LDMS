@@ -21,12 +21,14 @@ export function PeerPicker({
   canEdit,
   max,
   minManagers,
+  probation = false,
   onChanged,
 }: {
   peers: PeerItem[];
   canEdit: boolean;
   max: number;
   minManagers: number;
+  probation?: boolean;
   onChanged?: (peers: PeerItem[]) => void;
 }) {
   const [list, setList] = useState(peers);
@@ -57,7 +59,7 @@ export function PeerPicker({
     setList(next);
     setError(null);
     start(async () => {
-      const r = await setPeers(next.map((p) => p.no));
+      const r = await setPeers(next.map((p) => p.no), probation);
       if (r.error) {
         setList(before);
         setError(r.error);

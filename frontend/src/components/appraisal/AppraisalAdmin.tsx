@@ -26,8 +26,6 @@ export interface AdminModel {
 }
 
 const STAGES = ["done", "hod", "appraiser", "draft", "none"] as const;
-/** Probation has no Head of Division step of its own. */
-const stagesOf = (probation: boolean) => STAGES.filter((k) => !(probation && k === "hod"));
 type Group = "all" | "nonunion" | "union";
 type Tab = "dash" | "dept" | "hod" | "list";
 type ListKey = "name" | "no" | "dept" | "appraiser" | "hod" | "status" | "score" | "peers" | "joined" | "updated";
@@ -89,8 +87,7 @@ function AvgCell({ v }: { v: number | null }) {
 
 type GroupKey = "label" | "n" | (typeof STAGES)[number] | "prog" | "avg";
 
-function GroupTable({ stats, first, onPick, probation }: { stats: Stats[]; first: string; onPick: (k: string) => void; probation: boolean }) {
-  const stages = stagesOf(probation);
+function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; onPick: (k: string) => void }) {
   const [sort, setSort] = useState<"low" | "high" | "size" | "score" | "name">("low");
   const by: Record<string, (a: Stats, b: Stats) => number> = {
     low: (a, b) => a.done / a.n - b.done / b.n || b.n - a.n,
@@ -137,7 +134,7 @@ function GroupTable({ stats, first, onPick, probation }: { stats: Stats[]; first
               <SortTh k="n" sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
                 Staff
               </SortTh>
-              {stages.map((k) => (
+              {STAGES.map((k) => (
                 <SortTh key={k} k={k} sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
                   <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                   {STATUS_LABEL[k].replace("With Head of Division", "With HoD")}
@@ -161,7 +158,7 @@ function GroupTable({ stats, first, onPick, probation }: { stats: Stats[]; first
                     <span className="font-medium text-text-primary">{name}</span>
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{g.n}</td>
-                  {stages.map((k) => (
+                  {STAGES.map((k) => (
                     <td key={k} className="px-3 py-2.5 text-right tabular-nums text-text-secondary">
                       {g.c[k] || "–"}
                     </td>
@@ -312,7 +309,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
             {prob
-              ? "Staff with Probation status in HR Master. They fill in the form, then their supervisor or Head of Division approves it."
+              ? "Staff with Probation status in HR Master. Same steps as the yearly appraisal: staff, supervisor, then Head of Division."
               : "Every staff member's status, score and rating. Open any appraisal to read it in full."}
           </p>
           <div className="mt-3 inline-flex rounded-xl border border-border bg-gray-50 p-0.5" aria-label="Appraisal type">
@@ -444,7 +441,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                   <StageBar c={count} n={Math.max(total, 1)} tall />
                 </div>
                 <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-text-secondary">
-                  {stagesOf(prob).map((k) => (
+                  {STAGES.map((k) => (
                     <li key={k} className="flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                       {STATUS_LABEL[k]} <b className="text-text-primary">{count[k] ?? 0}</b>
@@ -456,7 +453,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                   {[
                     ["Completed", `${pct(done, total)}%`],
                     ["In progress", inProg],
-                    prob ? ["Waiting for approval", count.appraiser ?? 0] : ["Waiting for HoD", count.hod ?? 0],
+                    ["Waiting for HoD", count.hod ?? 0],
                     ["Average final score", avg === null ? "—" : fmt(avg, 1)],
                   ].map(([l, v]) => (
                     <div key={l} className="rounded-xl bg-gray-50 px-3 py-2">
@@ -509,8 +506,8 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
           </div>
         )}
 
-        {tab === "dept" && <GroupTable stats={depts} first="Department" onPick={(k) => show("dept", k)} probation={prob} />}
-        {tab === "hod" && <GroupTable stats={divs} first="Head of Division" onPick={(k) => show("hod", k)} probation={prob} />}
+        {tab === "dept" && <GroupTable stats={depts} first="Department" onPick={(k) => show("dept", k)} />}
+        {tab === "hod" && <GroupTable stats={divs} first="Head of Division" onPick={(k) => show("hod", k)} />}
 
         {tab === "list" && (
           <div>
@@ -539,7 +536,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
               </select>
               <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border border-border bg-surface px-2 py-2 text-sm">
                 <option value="">All statuses</option>
-                {Object.entries(STATUS_LABEL).filter(([k]) => !(prob && k === "hod")).map(([k, l]) => (
+                {Object.entries(STATUS_LABEL).map(([k, l]) => (
                   <option key={k} value={k}>
                     {l}
                   </option>
@@ -574,8 +571,13 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                     <SortTh k="score" sort={listSort.sort} onSort={listSort.toggle}>
                       Score
                     </SortTh>
-                    <SortTh k={prob ? "joined" : "peers"} sort={listSort.sort} onSort={listSort.toggle}>
-                      {prob ? "Date joined" : "Peers"}
+                    {prob && (
+                      <SortTh k="joined" sort={listSort.sort} onSort={listSort.toggle}>
+                        Date joined
+                      </SortTh>
+                    )}
+                    <SortTh k="peers" sort={listSort.sort} onSort={listSort.toggle}>
+                      Peers
                     </SortTh>
                     <SortTh k="updated" sort={listSort.sort} onSort={listSort.toggle}>
                       Updated
@@ -586,7 +588,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                 <tbody className="divide-y divide-border">
                   {listRows.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="px-4 py-6 text-center text-text-muted">
+                      <td colSpan={11} className="px-4 py-6 text-center text-text-muted">
                         No staff match these filters.
                       </td>
                     </tr>
@@ -612,12 +614,9 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                       <td className="px-4 py-2.5">
                         <ScoreCell score={r.score} />
                       </td>
+                      {prob && <td className="px-4 py-2.5 text-xs text-text-secondary">{fmtDate(r.joined) || "–"}</td>}
                       <td className="px-4 py-2.5 text-xs text-text-secondary">
-                        {prob
-                          ? fmtDate(r.joined) || "–"
-                          : r.peersChosen
-                            ? `${r.peersAnswered}/${r.peersChosen} answered`
-                            : "–"}
+                        {r.peersChosen ? `${r.peersAnswered}/${r.peersChosen} answered` : "–"}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-text-muted">{r.updatedAt ? fmtDate(r.updatedAt) : "–"}</td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">

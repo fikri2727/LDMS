@@ -206,8 +206,8 @@ export default async function ReportPage({
           ]}
         />
 
-        {!prob && <H2>Peer Feedback</H2>}
-        {!prob && peers.length === 0 && <p className="text-sm">No peer feedback received.</p>}
+        <H2>Peer Feedback</H2>
+        {peers.length === 0 && <p className="text-sm">No peer feedback received.</p>}
         {peers.map((p) => (
           <div key={p.no} className="break-inside-avoid">
             <Band>{p.name}</Band>
@@ -224,7 +224,7 @@ export default async function ReportPage({
 
         <H2>Approval</H2>
         <p className="text-sm">
-          {approved ? `Approved by ${approved.byName} on ${fmtDate(approved.at)}.` : `Not yet approved by the ${prob ? "supervisor or " : ""}Head of Division.`}
+          {approved ? `Approved by ${approved.byName} on ${fmtDate(approved.at)}.` : "Not yet approved by the Head of Division."}
           {d.dates.review && (
             <>
               <br />

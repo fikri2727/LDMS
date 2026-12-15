@@ -10,6 +10,14 @@ import { TeamTable } from "@/components/appraisal/TeamTable";
 import { AutoTour } from "@/components/tutorial/AutoTour";
 import { APPRAISAL_TOUR } from "@/components/tutorial/steps";
 
+interface PeerRequest {
+  no: string;
+  name: string;
+  pos: string;
+  dept: string;
+  done: boolean;
+}
+
 interface Home {
   cycle: { year: number; status: string; open: boolean } | null;
   hr: boolean;
@@ -21,8 +29,8 @@ interface Home {
     | (StaffRow & { none: false; type: string });
   team: StaffRow[];
   division: StaffRow[];
-  probation: { mine: StaffRow | null; staff: StaffRow[] };
-  peerRequests: { no: string; name: string; pos: string; dept: string; done: boolean }[];
+  probation: { mine: StaffRow | null; staff: StaffRow[]; myPeers: PeerItem[]; peerRequests: PeerRequest[] };
+  peerRequests: PeerRequest[];
   myPeers: PeerItem[];
   peerMax: number;
   peerMinManagers: number;
@@ -34,16 +42,6 @@ const NEXT_TEXT: Record<string, (m: StaffRow) => string> = {
   appraiser: (m) => `${m.appraiserName} is reviewing your appraisal.`,
   hod: (m) => `${m.hodName} will discuss your appraisal with you, then approve it. You can still add your comment.`,
   done: () => "Your appraisal is complete.",
-};
-
-const PROBATION_TEXT: Record<string, (m: StaffRow) => string> = {
-  none: () => "You are on probation. Start by writing your goals.",
-  draft: () => "Fill in every part of your appraisal, then send it to your supervisor to approve.",
-  appraiser: (m) =>
-    m.hodNo && m.hodNo !== m.appraiserNo
-      ? `${m.appraiserName} or ${m.hodName} will review and approve your appraisal.`
-      : `${m.appraiserName} will review and approve your appraisal.`,
-  done: () => "Your probation appraisal is complete.",
 };
 
 /** My own appraisal: where it is, who handles it, the score, and the button to open it. */
@@ -95,10 +93,83 @@ function MyCard({ m }: { m: StaffRow }) {
   );
 }
 
+/** Choose colleagues for my own peer feedback. */
+function MyPeers({ h, peers, canEdit, probation }: { h: Home; peers: PeerItem[]; canEdit: boolean; probation?: boolean }) {
+  return (
+    <>
+      <SectionHead
+        eyebrow="My peer feedback · not part of the score"
+        title="Choose colleagues to give you feedback"
+        text={`Pick up to ${h.peerMax} colleagues you work with, including at least ${h.peerMinManagers} managers. Each one answers 6 short questions about working with you.`}
+      />
+      <div className="rounded-2xl border border-border bg-surface p-5">
+        <PeerPicker
+          peers={peers}
+          canEdit={canEdit}
+          max={h.peerMax}
+          minManagers={h.peerMinManagers}
+          probation={probation}
+        />
+      </div>
+    </>
+  );
+}
+
+/** Colleagues who chose me to give them feedback. */
+function PeerRequests({ rows, probation }: { rows: PeerRequest[]; probation?: boolean }) {
+  return (
+    <>
+      <SectionHead
+        eyebrow={probation ? "Peer feedback · probation" : "Peer feedback"}
+        title={`Feedback requests (${rows.length})${
+          rows.some((p) => !p.done) ? ` · ${rows.filter((p) => !p.done).length} waiting for you` : ""
+        }`}
+        text="These colleagues chose you to give peer feedback on their appraisal. It does not change their score."
+      />
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+        <table className="w-full text-sm">
+          <tbody className="divide-y divide-border">
+            {rows.map((p) => (
+              <tr key={p.no} className={p.done ? "" : "bg-primary/5"}>
+                <td className="px-4 py-3">
+                  <p className="font-medium text-text-primary">{p.name}</p>
+                  <p className="text-xs text-text-muted">
+                    {p.no} · {p.pos}
+                  </p>
+                </td>
+                <td className="px-4 py-3 text-text-secondary">{p.dept}</td>
+                <td className="px-4 py-3">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${p.done ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
+                  >
+                    {p.done ? "Submitted" : "Not yet given"}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-right">
+                  <Link
+                    href={`/appraisal/peer/${p.no}${probation ? "?kind=probation" : ""}`}
+                    className={
+                      p.done
+                        ? "rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
+                        : "rounded-lg bg-primary-dark px-3 py-1.5 text-xs font-medium text-white hover:bg-primary"
+                    }
+                  >
+                    {p.done ? "View or change" : "Give feedback"}
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 export default async function AppraisalHome({ searchParams }: { searchParams: Promise<{ stay?: string }> }) {
   const h = await api.get<Home>("/api/appraisal/home");
   // HR admins with no appraisal work of their own (e.g. the System Administrator) go straight to HR admin.
-  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0 && !h.probation.mine && h.probation.staff.length === 0;
+  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0 && !h.probation.mine && h.probation.staff.length === 0 && h.probation.peerRequests.length === 0;
   if (h.hr && nothingHere && (await searchParams).stay !== "1") redirect("/appraisal/admin");
   const year = h.cycle?.year;
 
@@ -134,9 +205,17 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
         <section>
           <SectionHead
             eyebrow={`My probation appraisal${h.probation.mine.joined ? ` · joined ${fmtDate(h.probation.mine.joined)}` : ""}`}
-            title={PROBATION_TEXT[h.probation.mine.status](h.probation.mine)}
+            title={NEXT_TEXT[h.probation.mine.status](h.probation.mine)}
           />
           <MyCard m={h.probation.mine} />
+          <div className="mt-6">
+            <MyPeers h={h} peers={h.probation.myPeers} canEdit probation />
+          </div>
+        </section>
+      )}
+      {h.probation.peerRequests.length > 0 && (
+        <section>
+          <PeerRequests rows={h.probation.peerRequests} probation />
         </section>
       )}
       {h.probation.staff.length > 0 && (
@@ -144,7 +223,7 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
           <SectionHead
             eyebrow="Probation appraisals"
             title={`Staff on probation (${h.probation.staff.length})`}
-            text="They fill in the form first, then you approve it or send it back. The supervisor or the Head of Division can approve; only one of you needs to."
+            text="Same steps as the yearly appraisal: the staff member, the supervisor, then the Head of Division. Rows marked &quot;Your turn&quot; are waiting for you."
           />
           <TeamTable rows={h.probation.staff} />
         </section>
@@ -184,68 +263,14 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
           {/* Peer feedback I chose */}
           {h.mine && !h.mine.none && (
             <section data-tour="appr-peers">
-              <SectionHead
-                eyebrow="My peer feedback · not part of the score"
-                title="Choose colleagues to give you feedback"
-                text={`Pick up to ${h.peerMax} colleagues you work with, including at least ${h.peerMinManagers} managers. Each one answers 6 short questions about working with you.`}
-              />
-              <div className="rounded-2xl border border-border bg-surface p-5">
-                <PeerPicker
-                  peers={h.myPeers}
-                  canEdit={!!h.cycle.open}
-                  max={h.peerMax}
-                  minManagers={h.peerMinManagers}
-                />
-              </div>
+              <MyPeers h={h} peers={h.myPeers} canEdit={!!h.cycle.open} />
             </section>
           )}
 
           {/* Feedback others asked me for */}
           {h.peerRequests.length > 0 && (
             <section data-tour="appr-requests">
-              <SectionHead
-                eyebrow="Peer feedback"
-                title={`Feedback requests (${h.peerRequests.length})${
-                  h.peerRequests.some((p) => !p.done) ? ` · ${h.peerRequests.filter((p) => !p.done).length} waiting for you` : ""
-                }`}
-                text="These colleagues chose you to give peer feedback on their appraisal. It does not change their score."
-              />
-              <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-                <table className="w-full text-sm">
-                  <tbody className="divide-y divide-border">
-                    {h.peerRequests.map((p) => (
-                      <tr key={p.no} className={p.done ? "" : "bg-primary/5"}>
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-text-primary">{p.name}</p>
-                          <p className="text-xs text-text-muted">
-                            {p.no} · {p.pos}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-text-secondary">{p.dept}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${p.done ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}
-                          >
-                            {p.done ? "Submitted" : "Not yet given"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/appraisal/peer/${p.no}`}
-                            className={
-                              p.done
-                                ? "rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
-                                : "rounded-lg bg-primary-dark px-3 py-1.5 text-xs font-medium text-white hover:bg-primary"
-                            }
-                          >
-                            {p.done ? "View or change" : "Give feedback"}
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <PeerRequests rows={h.peerRequests} />
             </section>
           )}
 
