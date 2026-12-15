@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
-import { User, Lock, ArrowRight, Mail, MessageCircle, X, Sparkles, ChevronDown } from "lucide-react";
+import { User, Lock, ArrowRight, Mail, MessageCircle, X, Sparkles } from "lucide-react";
 import { login, type LoginState } from "@/app/login/actions";
 
 const initialState: LoginState = {};
@@ -18,19 +18,12 @@ const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide
 export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: string } = {}) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showHelp, setShowHelp] = useState(false);
-  const [firstTime, setFirstTime] = useState(false);
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-[#DCDDE1] p-4 sm:p-6 lg:p-10">
-      <div className="flex w-full max-w-[1360px] flex-col overflow-hidden rounded-[4px] bg-white shadow-[0_24px_70px_-28px_rgba(31,41,55,0.28)] lg:h-[86vh] lg:max-h-[880px] lg:flex-row">
-        {/* Visual panel — desktop only */}
-        <div className="hidden shrink-0 overflow-hidden bg-[#F5F6F8] lg:block lg:w-[64%]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- decorative full-bleed visual */}
-          <img src="/login-visual.jpg" alt="" className="h-full w-full object-cover" />
-        </div>
-
-        {/* Form panel */}
-        <div className="flex w-full flex-col justify-center px-8 py-10 sm:px-12 lg:w-[36%] lg:py-0 xl:px-14">
+    <div className="flex min-h-screen w-full items-center justify-center bg-[#f3f5f9] p-4 sm:p-6">
+      {/* One simple card in the middle of the page */}
+      <div className="w-full max-w-md rounded-2xl border border-[#e3e8f0] bg-white shadow-[0_24px_70px_-28px_rgba(31,41,55,0.28)]">
+        <div className="flex w-full flex-col justify-center px-8 py-10 sm:px-10">
           <div className="mb-6 text-center">
             <Image
               src="/tamco-logo-full.png"
@@ -108,38 +101,30 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
           </form>
 
           <div className="mt-4 overflow-hidden rounded-lg border border-[#cfe3f5] bg-[#f3f8fd]">
-            <button
-              type="button"
-              onClick={() => setFirstTime((f) => !f)}
-              aria-expanded={firstTime}
-              className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-semibold text-[#0a2d5e]"
-            >
+            <p className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-semibold text-[#0a2d5e]">
               <Sparkles size={14} className="text-[#1b75bc]" />
               First time signing in?
-              <ChevronDown size={14} className={`ml-auto transition-transform ${firstTime ? "rotate-180" : ""}`} />
-            </button>
-            {firstTime && (
-              <ol className="portal-pop space-y-2 border-t border-[#cfe3f5] px-3 py-3 text-[12px] text-gray-600">
-                <li className="flex gap-2">
-                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">1</b>
-                  <span>
-                    <b className="text-gray-700">Staff ID:</b> your employee number, e.g. <span className="font-mono">001234</span>.
-                  </span>
-                </li>
-                <li className="flex gap-2">
-                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">2</b>
-                  <span>
-                    <b className="text-gray-700">Password:</b> the first-time password{" "}
-                    <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#0a2d5e] ring-1 ring-[#cfe3f5]">P@ss1234</span>{" "}
-                    (capital P, then @).
-                  </span>
-                </li>
-                <li className="flex gap-2">
-                  <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">3</b>
-                  <span>You will then choose your own password, and a short tour shows you around.</span>
-                </li>
-              </ol>
-            )}
+            </p>
+            <ol className="space-y-2 border-t border-[#cfe3f5] px-3 py-3 text-[12px] text-gray-600">
+              <li className="flex gap-2">
+                <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">1</b>
+                <span>
+                  <b className="text-gray-700">Staff ID:</b> your employee number, e.g. <span className="font-mono">001234</span>.
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">2</b>
+                <span>
+                  <b className="text-gray-700">Password:</b> the first-time password{" "}
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#0a2d5e] ring-1 ring-[#cfe3f5]">P@ss1234</span>{" "}
+                  (capital P, then @).
+                </span>
+              </li>
+              <li className="flex gap-2">
+                <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">3</b>
+                <span>You will then choose your own password, and a short tour shows you around.</span>
+              </li>
+            </ol>
           </div>
 
           <p className="mt-5 text-center text-[11px] text-gray-400">
