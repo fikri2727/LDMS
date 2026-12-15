@@ -32,7 +32,7 @@ async function copyText(text: string) {
   }
 }
 
-const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400";
+const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-600";
 
 /** Option 2 — split-screen layout with an illustration; form styled like the classic TAMCO card. */
 export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: string } = {}) {
@@ -46,7 +46,7 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
       style={{ backgroundImage: "url(/portal/hero.webp)" }}
     >
       {/* One simple card in the middle, over the watercolour picture (same as the home banner) */}
-      <div className="w-full max-w-md rounded-2xl border border-white/60 bg-white/95 shadow-[0_30px_80px_-20px_rgba(6,26,58,0.55)] backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-2xl border border-white/50 bg-white/55 shadow-[0_30px_80px_-20px_rgba(6,26,58,0.55)] backdrop-blur-md">
         <div className="flex w-full flex-col justify-center px-8 py-10 sm:px-10">
           <div className="mb-6 text-center">
             <Image
@@ -58,9 +58,9 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
               unoptimized
               className="mx-auto h-16 w-auto"
             />
-            <p className="mt-2 text-[10px] font-medium tracking-[0.22em] text-gray-400">LEARNING HUB</p>
+            <p className="mt-2 text-[10px] font-medium tracking-[0.22em] text-gray-600">LEARNING HUB</p>
             <h1 className="mt-4 text-lg font-semibold text-[#0a2d5e]">Sign in to continue</h1>
-            <p className="mt-0.5 text-[11px] text-gray-400">TAMCO Switchgear (Malaysia) Sdn Bhd</p>
+            <p className="mt-0.5 text-[11px] text-gray-600">TAMCO Switchgear (Malaysia) Sdn Bhd</p>
           </div>
 
           <form action={formAction} className="space-y-3">
@@ -164,7 +164,7 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
             </ol>
           </div>
 
-          <p className="mt-5 text-center text-[11px] text-gray-400">
+          <p className="mt-5 text-center text-[11px] text-gray-700">
             Need help accessing your account?{" "}
             <button
               type="button"
