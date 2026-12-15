@@ -1,0 +1,550 @@
+A. ESG (ENVIRONMENTAL, SOCIAL & GOVERNANCE)
+
+1. ESG Awareness & Sustainability
+2. Environmental Management Awareness
+3. ISO 14001 Environmental Management System
+4. Carbon Footprint & Greenhouse Gas Management
+5. Energy Management & Energy Efficiency
+6. Scheduled Waste Management
+7. Sustainable Manufacturing Practices
+8. Climate Change Awareness
+9. Corporate Social Responsibility (CSR)
+10. Diversity, Equity & Inclusion (DEI)
+11. Human Rights & Labour Practices
+12. Employee Mental Health & Wellbeing
+13. Workplace Ethics & Respect
+14. Social Responsibility in Supply Chain
+15. Corporate Governance Awareness
+16. Anti-Bribery & Anti-Corruption Awareness
+17. Business Ethics & Integrity
+18. ESG Reporting & Sustainability Disclosure
+19. Sustainable Development Goals (SDGs)
+20. Responsible Business Conduct
+21. Others – Please Specify
+
+
+B. SOFT SKILLS
+
+1. Effective Communication Skills
+2. Interpersonal Skills
+3. Presentation & Public Speaking Skills
+4. Business English Communication
+5. Effective Business Writing & Email Etiquette
+6. Time Management & Personal Productivity
+7. Emotional Intelligence (EQ)
+8. Conflict Management & Resolution
+9. Negotiation & Influencing Skills
+10. Problem Solving & Decision Making
+11. Critical & Creative Thinking
+12. Stress Management & Resilience
+13. Teamwork & Collaboration
+14. Adaptability & Change Readiness
+15. Professional Grooming & Business Etiquette
+16. Growth Mindset & Personal Development
+17. Managing Difficult Conversations
+18. Effective Meeting Management
+19. Assertiveness & Confidence Building
+20. Cross-Cultural Communication
+21. Others – Please Specify
+
+
+C. LEADERSHIP AWARENESS
+
+1. Supervisory Skills Development
+2. First-Time Manager Development Programme
+3. Effective Leadership & People Management
+4. Situational Leadership
+5. Coaching & Mentoring Skills
+6. Performance Management for Leaders
+7. Strategic Leadership
+8. Leading High-Performance Teams
+9. Delegation & Empowerment
+10. Change Management & Leadership
+11. Succession Planning & Talent Development
+12. Leadership Emotional Intelligence
+13. Strategic Thinking & Decision Making
+14. Managing Multigenerational Workforce
+15. Employee Engagement & Motivation
+16. Leadership Accountability & Ownership
+17. Managing Underperformance
+18. Leadership Communication & Influence
+19. Leading Through Uncertainty
+20. Building a Continuous Improvement Culture
+21. Others – Please Specify
+
+
+D. DATA DRIVEN
+
+1. Microsoft Excel – Basic
+2. Microsoft Excel – Intermediate
+3. Microsoft Excel – Advanced
+4. Excel Pivot Table & Data Analysis
+5. Excel Advanced Functions – XLOOKUP, FILTER & Dynamic Arrays
+6. Microsoft Power BI – Fundamentals
+7. Microsoft Power BI – Advanced
+8. Data Visualisation & Dashboard Development
+9. Data Analytics Fundamentals
+10. Business Intelligence & Reporting
+11. Data-Driven Decision Making
+12. SQL for Data Analysis
+13. Python for Data Analytics
+14. Statistical Analysis for Business
+15. KPI Development & Performance Reporting
+16. Data Storytelling & Presentation
+17. Data Cleaning & Data Management
+18. Predictive Analytics & Forecasting
+19. Others – Please Specify
+
+
+E. FUNCTIONAL AWARENESS – CRITICAL PRIORITIES & FUTURE GROWTH
+
+E1. IT, TECHNICAL & MAINTENANCE
+
+1. Electrical Engineering Fundamentals
+2. Mechanical Engineering Fundamentals
+3. Medium Voltage Switchgear Technology
+4. Low Voltage Switchgear Technology
+5. Gas Insulated Switchgear (GIS) Technology
+6. Air Insulated Switchgear (AIS) Technology
+7. Ring Main Unit (RMU) Technology
+8. Vacuum Circuit Breaker (VCB) Technology
+9. MV Switchgear Testing & Commissioning
+10. Electrical Protection Relay & Coordination
+11. Electrical Power System Analysis
+12. Electrical Schematic Drawing & Interpretation
+13. AutoCAD Electrical
+14. AutoCAD Mechanical
+15. SolidWorks Basic & Advanced
+16. ANSYS Engineering Simulation
+17. Finite Element Analysis (FEA)
+18. Geometric Dimensioning & Tolerancing (GD&T)
+19. PLC Programming & Troubleshooting
+20. SCADA System Fundamentals
+21. Electrical Troubleshooting & Maintenance
+22. Preventive & Predictive Maintenance
+23. Hydraulic & Pneumatic Systems
+24. Equipment Calibration & Instrumentation
+25. Thermal Imaging & Thermography
+26. Partial Discharge Testing
+27. High Voltage Testing Techniques
+28. IEC 62271 Switchgear Standards
+29. IEC 61439 LV Switchgear Standards
+30. IT Infrastructure & Network Administration
+31. Database Management & Administration
+32. Cybersecurity for IT Professionals
+33. Cloud Computing & Server Management
+34. ERP / SAP System Administration
+35. IT Service Management (ITIL)
+36. Electrical Product Design & Development
+37. Design for Manufacturing & Assembly (DFMA)
+38. Failure Analysis for Electrical Equipment
+39. Reliability Engineering
+40. Maintenance Planning & Scheduling
+41. Others – Please Specify
+
+
+E2. MANUFACTURING / OPERATION
+
+1. Manufacturing Process Management
+2. Production Planning & Control
+3. Lean Manufacturing
+4. Lean Six Sigma – Yellow Belt
+5. Lean Six Sigma – Green Belt
+6. Lean Six Sigma – Black Belt
+7. Overall Equipment Effectiveness (OEE)
+8. Total Productive Maintenance (TPM)
+9. 5S Workplace Management
+10. Kaizen & Continuous Improvement
+11. Value Stream Mapping (VSM)
+12. CNC Programming & Machining
+13. CNC Machine Setup & Operation
+14. Welding Technology & Techniques
+15. Welding Inspection
+16. Sheet Metal Fabrication
+17. Precision Measurement & Metrology
+18. Engineering Drawing Interpretation
+19. Manufacturing Cost Reduction
+20. Process Optimisation
+21. Industrial Automation
+22. Line Balancing & Work Study
+23. Capacity Planning & Resource Optimisation
+24. Standard Work & Work Instruction Development
+25. Assembly Techniques & Best Practices
+26. Busbar Fabrication & Installation
+27. Electrical Wiring & Panel Assembly
+28. Production Scheduling
+29. Single Minute Exchange of Die (SMED)
+30. Manufacturing Excellence
+31. Powder Coating & Surface Treatment
+32. Production Waste Reduction
+33. Shop Floor Management
+34. Others – Please Specify
+
+
+E3. QUALITY SYSTEMS & PRODUCTIVITY IMPROVEMENT
+
+1. ISO 9001 Quality Management System Awareness
+2. ISO 9001 Internal Auditor
+3. ISO 9001 Lead Auditor
+4. ISO 9001 Transition & Auditor Refresher
+5. ISO 14001 Internal Auditor
+6. ISO 45001 Internal Auditor
+7. Integrated Management System (IMS)
+8. ISO/IEC 17025 Laboratory Management System
+9. ISO/IEC 17025 Internal Auditor
+10. Certified Quality Engineer (CQE) Preparation
+11. Certified Manager of Quality (CMQ/OE) Preparation
+12. 7 Quality Control Tools
+13. Statistical Process Control (SPC)
+14. Measurement System Analysis (MSA)
+15. Failure Mode & Effects Analysis (FMEA)
+16. Root Cause Analysis (RCA)
+17. 8D Problem Solving Methodology
+18. Corrective & Preventive Action (CAPA)
+19. Advanced Product Quality Planning (APQP)
+20. Production Part Approval Process (PPAP)
+21. Supplier Quality Management
+22. Quality Inspection & Testing Techniques
+23. Calibration Management
+24. Measurement Uncertainty
+25. Non-Conformance Management
+26. Document Control & Records Management
+27. Cost of Poor Quality (COPQ)
+28. Process Capability Analysis
+29. Quality Risk Assessment
+30. Quality Management & Productivity Improvement
+31. Others – Please Specify
+
+
+E4. INDUSTRIAL SAFETY
+
+1. Occupational Safety & Health Awareness
+2. ISO 45001 Occupational Health & Safety
+3. HIRARC – Hazard Identification, Risk Assessment & Risk Control
+4. Emergency Response Team (ERT) Training
+5. Basic Fire Fighting & Fire Drill
+6. Occupational First Aid, CPR & AED
+7. Safety & Health Officer (SHO) Development
+8. Occupational Safety & Health Coordinator
+9. Safety & Health Committee Training
+10. Forklift Safety & Operation
+11. Overhead Crane Safety & Operation
+12. Safe Lifting, Rigging & Slinging
+13. Working at Height Safety
+14. Confined Space Safety
+15. Lockout / Tagout (LOTO)
+16. Electrical Safety Awareness
+17. Arc Flash Safety & Protection
+18. Chemical Handling & Chemical Safety
+19. Scheduled Waste Handling
+20. Workplace Ergonomics
+21. Machinery Safety & Machine Guarding
+22. Permit to Work (PTW) System
+23. Incident Investigation & Reporting
+24. Behaviour-Based Safety (BBS)
+25. Hearing Conservation & Noise Management
+26. Personal Protective Equipment (PPE) Awareness
+27. Safe Manual Handling
+28. Welding & Hot Work Safety
+29. Occupational Safety & Health Legal Compliance
+30. Defensive Driving & Road Safety
+31. SF6 Gas Handling & Safety
+32. Safety Risk Management
+33. Others – Please Specify
+
+
+E5. HUMAN CAPITAL
+
+1. Strategic Human Resource Management
+2. Employment Act & Labour Law
+3. Industrial Relations Management
+4. Domestic Inquiry & Disciplinary Management
+5. Employee Grievance Handling
+6. Effective Recruitment & Selection
+7. Competency-Based Interviewing
+8. Talent Acquisition & Employer Branding
+9. Strategic Workforce Planning
+10. Training Needs Analysis (TNA)
+11. Learning & Development Management
+12. HRD Corp Grant & Claim Management
+13. Train-the-Trainer (TTT)
+14. Training Effectiveness Evaluation
+15. Competency Framework Development
+16. Performance Management System
+17. KPI & Objectives Setting
+18. Compensation & Benefits Management
+19. Salary Benchmarking & Job Evaluation
+20. Payroll Management
+21. HR Analytics & Workforce Reporting
+22. Talent Management & Succession Planning
+23. Employee Engagement Strategies
+24. HR Digitalisation & HRIS Management
+25. Employee Relations & Counselling
+26. Onboarding & Employee Retention
+27. Foreign Worker Management
+28. Learning Design & Instructional Design
+29. Organisational Development (OD)
+30. Job Description Development & Job Analysis
+31. Others – Please Specify
+
+
+E6. LEGAL & GOVERNANCE
+
+1. Corporate & Commercial Law
+2. Contract Law Fundamentals
+3. Contract Drafting & Reviewing
+4. Contract Negotiation & Administration
+5. Employment Law & Legal Compliance
+6. Personal Data Protection Act (PDPA)
+7. Intellectual Property Rights
+8. Patent, Trademark & Copyright Awareness
+9. Legal Risk Management
+10. Commercial Dispute Resolution
+11. Corporate Governance & Directors' Responsibilities
+12. Companies Act Awareness
+13. Corporate Secretarial Practices
+14. Legal Documentation & Record Keeping
+15. Regulatory Compliance Management
+16. Competition Law Awareness
+17. Industrial Relations & Dispute Management
+18. International Trade Law Fundamentals
+19. Others – Please Specify
+
+
+E7. SALES, MARKETING & CUSTOMER SERVICE
+
+1. Effective Sales Management
+2. Strategic Selling Skills
+3. Consultative Selling
+4. Technical Sales & Product Knowledge
+5. Business-to-Business (B2B) Sales
+6. Key Account Management
+7. Customer Relationship Management (CRM)
+8. Sales Negotiation & Closing Techniques
+9. Customer Service Excellence
+10. Customer Complaint Management
+11. Managing Difficult Customers
+12. Tender Preparation & Submission
+13. Tender Evaluation & Commercial Analysis
+14. Technical Proposal Development
+15. Digital Marketing Fundamentals
+16. Business Development Strategies
+17. Market Research & Competitor Analysis
+18. Sales Forecasting & Pipeline Management
+19. Product Marketing & Positioning
+20. Corporate Branding & Communication
+21. Customer Experience Management
+22. Pricing Strategy & Margin Management
+23. After-Sales Service Management
+24. International Sales & Export Market Development
+25. Customer Project Management
+26. Others – Please Specify
+
+
+E8. BUSINESS & MANAGEMENT
+
+1. Project Management Fundamentals
+2. Project Management Professional (PMP) Preparation
+3. Agile Project Management
+4. Strategic Business Planning
+5. Business Process Management
+6. Business Process Improvement
+7. Business Acumen for Professionals
+8. Operational Excellence
+9. Business Continuity Planning
+10. Performance Management & Balanced Scorecard
+11. Change Management
+12. Resource Management & Planning
+13. Stakeholder Management
+14. Strategic Negotiation
+15. Cross-Functional Project Management
+16. Project Cost Control
+17. Microsoft Project
+18. Project Planning & Scheduling
+19. Business Case Development
+20. Strategic Cost Management
+21. Management Reporting
+22. Process Mapping & Optimisation
+23. Business Transformation Management
+24. Objectives & Key Results (OKR)
+25. Others – Please Specify
+
+
+E9. FINANCIAL MANAGEMENT
+
+1. Finance for Non-Finance Managers
+2. Financial Accounting & Reporting
+3. Management Accounting
+4. Financial Planning & Analysis (FP&A)
+5. Budgeting & Forecasting
+6. Cost Accounting
+7. Manufacturing Costing
+8. Financial Statement Analysis
+9. Cash Flow Management
+10. Working Capital Management
+11. Credit Control & Collection Management
+12. Malaysian Taxation Fundamentals
+13. Sales & Service Tax (SST)
+14. E-Invoicing Implementation & Compliance
+15. Malaysian Financial Reporting Standards (MFRS)
+16. International Financial Reporting Standards (IFRS)
+17. Financial Internal Controls
+18. Financial Risk Management
+19. Treasury Management
+20. Transfer Pricing
+21. Capital Expenditure (CAPEX) Management
+22. Financial Modelling
+23. Accounts Payable & Receivable Management
+24. SAP Finance & Controlling (FICO)
+25. Corporate Tax Planning
+26. Financial Audit Preparation
+27. Others – Please Specify
+
+
+E10. LOGISTICS / SCM / WAREHOUSE / INVENTORY
+
+1. Supply Chain Management Fundamentals
+2. Advanced Supply Chain Management
+3. Warehouse Management
+4. Inventory Management & Stock Control
+5. Inventory Accuracy & Cycle Counting
+6. Material Requirements Planning (MRP)
+7. Demand Planning & Forecasting
+8. Sales & Operations Planning (S&OP)
+9. Logistics & Transportation Management
+10. International Shipping & Freight Forwarding
+11. Import & Export Documentation
+12. Customs Procedures & Compliance
+13. Incoterms 2020
+14. SAP Materials Management (MM)
+15. SAP Warehouse Management
+16. Bill of Materials (BOM) Management
+17. Stock Reconciliation & Inventory Auditing
+18. Warehouse Layout & Space Optimisation
+19. Inventory Cost Reduction
+20. Just-in-Time (JIT) & Kanban
+21. Materials Handling & Storage
+22. Supply Chain Risk Management
+23. Logistics Cost Optimisation
+24. Export Packaging & Shipment Planning
+25. Inventory Obsolescence Management
+26. Order Fulfilment Management
+27. Lean Warehousing
+28. Supply Chain Analytics
+29. Others – Please Specify
+
+
+E11. PROCUREMENT & VENDOR DEVELOPMENT
+
+1. Procurement & Purchasing Management
+2. Strategic Sourcing
+3. Procurement Negotiation Skills
+4. Supplier Relationship Management
+5. Vendor Selection & Evaluation
+6. Vendor Development Programme
+7. Supplier Performance Management
+8. Supplier Audit & Assessment
+9. Contract Management for Procurement
+10. Purchasing Cost Reduction Strategies
+11. Total Cost of Ownership (TCO)
+12. Cost Breakdown & Price Analysis
+13. Category Management
+14. Global Sourcing Strategies
+15. Sustainable Procurement
+16. Procurement Risk Management
+17. Procurement Ethics & Integrity
+18. SAP Purchasing & Procurement
+19. E-Procurement & Digital Sourcing
+20. Supplier Quality Improvement
+21. Procurement Data Analytics
+22. Inventory & Procurement Optimisation
+23. Supplier Capacity & Capability Assessment
+24. Tender & Request for Quotation (RFQ) Management
+25. Others – Please Specify
+
+
+E12. GOVERNANCE, RISK & COMPLIANCE
+
+1. Governance, Risk & Compliance Fundamentals
+2. Enterprise Risk Management (ERM)
+3. ISO 31000 Risk Management
+4. ISO 37001 Anti-Bribery Management System
+5. Anti-Bribery & Corruption Compliance
+6. Corporate Liability – MACC Act Section 17A
+7. Fraud Detection & Prevention
+8. Internal Audit Fundamentals
+9. Risk-Based Internal Auditing
+10. Internal Control Framework
+11. Compliance Monitoring & Reporting
+12. Business Continuity Management
+13. ISO 22301 Business Continuity Management System
+14. ISO 27001 Information Security Management
+15. IT Governance & COBIT Framework
+16. Third-Party Risk Management
+17. Whistleblowing & Investigation Management
+18. Data Privacy & Information Governance
+19. Cybersecurity Risk Management
+20. Crisis Management
+21. Disaster Recovery Planning
+22. Operational Risk Management
+23. Regulatory Risk Assessment
+24. Corporate Compliance Framework Development
+25. Ethics & Compliance Programme Management
+26. Others – Please Specify
+
+
+F. DIGITAL TRANSFORMATION & INNOVATION
+
+1. Artificial Intelligence (AI) Fundamentals
+2. Generative AI for Workplace Productivity
+3. ChatGPT & AI Prompt Engineering
+4. Microsoft Copilot for Business
+5. AI Applications in Manufacturing
+6. Industry 4.0 & Smart Manufacturing
+7. Industrial Internet of Things (IIoT)
+8. Robotic Process Automation (RPA)
+9. Microsoft Power Automate
+10. Microsoft Power Apps
+11. Low-Code & No-Code Application Development
+12. Digital Workflow Automation
+13. Digital Transformation Strategy
+14. Digital Twin Technology
+15. Smart Factory Implementation
+16. Manufacturing Execution System (MES)
+17. Machine Learning Fundamentals
+18. Cybersecurity Awareness for Employees
+19. Responsible AI & AI Governance
+20. Digital Product Development
+21. Additive Manufacturing & 3D Printing
+22. Design Thinking & Innovation
+23. Augmented Reality & Virtual Reality Applications
+24. Green Technology & Energy Innovation
+25. Digital Document Management
+26. Paperless Workplace & Process Digitalisation
+27. Emerging Switchgear Technologies
+28. Innovation Management & Commercialisation
+29. Others – Please Specify
+
+
+G. SPECIAL PROJECT
+
+1. Cost Reduction Project
+2. Productivity Improvement Project
+3. Process Improvement Project
+4. Quality Improvement Project
+5. Digitalisation & Automation Project
+6. Research & Development Project
+7. New Product Development Project
+8. Cross-Functional Improvement Project
+9. ESG & Sustainability Project
+10. Energy Saving Project
+11. Workplace Safety Improvement Project
+12. Lean Manufacturing / Kaizen Project
+13. Customer Satisfaction Improvement Project
+14. Supply Chain Optimisation Project
+15. Employee Engagement Project
+16. Knowledge Sharing & Internal Training Project
+17. Business Innovation Project
+18. Departmental System Development Project
+19. Waste Reduction Project
+20. Other Special Project (Self-Proposed)

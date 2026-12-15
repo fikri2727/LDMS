@@ -15,6 +15,9 @@ import {
   type TnaSectionKey,
   type TnaRowState,
   type TnaFormState,
+  needsDetail,
+  trainingLabel,
+  trainingToSave,
 } from "@/lib/tna-options";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 
@@ -71,14 +74,14 @@ function TrainingSelect({
             <optgroup key={g.group} label={g.group}>
               {g.options.map((o) => (
                 <option key={o} value={o}>
-                  {o}
+                  {trainingLabel(o)}
                 </option>
               ))}
             </optgroup>
           ))
         : options.map((o) => (
             <option key={o} value={o}>
-              {o}
+              {trainingLabel(o)}
             </option>
           ))}
     </select>
@@ -160,7 +163,7 @@ function SectionTable({
                           value={row.training}
                           onChange={(v) => updateRow(idx, { training: v })}
                         />
-                        {row.training === "OTHERS" && (
+                        {needsDetail(row.training) && (
                           <input
                             value={row.trainingOther}
                             onChange={(e) => updateRow(idx, { trainingOther: e.target.value })}
@@ -292,7 +295,7 @@ export function TnaForm({
           section: s.key,
           order: idx,
           problemStatement: row.problem,
-          training: row.training === "OTHERS" ? row.trainingOther : row.training,
+          training: trainingToSave(row.training, row.trainingOther),
           targetSkill: row.target,
           currentSkill: row.current,
           trainingType: row.type,

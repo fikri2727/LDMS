@@ -67,6 +67,18 @@ export function buildTrainingOptionsMap(
   return result;
 }
 
+const OTHER_PROJECT = "OTHER SPECIAL PROJECT (SELF-PROPOSED)";
+
+/** Choices that open a "Please specify" box next to the list. */
+export const needsDetail = (training: string) => training === "OTHERS" || training === OTHER_PROJECT;
+
+/** How a choice is shown in the list. */
+export const trainingLabel = (training: string) => (training === "OTHERS" ? "OTHERS – PLEASE SPECIFY" : training);
+
+/** What is saved: the typed name for "Others"; the project name after its label for a self-proposed project. */
+export const trainingToSave = (training: string, detail: string) =>
+  training === "OTHERS" ? detail : needsDetail(training) ? `${training}: ${detail}` : training;
+
 export function isGrouped(options: string[] | TnaOptionGroup[]): options is TnaOptionGroup[] {
   return options.length > 0 && typeof options[0] === "object";
 }
