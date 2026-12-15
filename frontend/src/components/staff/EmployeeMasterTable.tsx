@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Pencil } from "lucide-react";
+import { SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
 import { EmployeeMasterEdit } from "./EmployeeMasterEdit";
 
 export interface MasterRow {
@@ -27,6 +28,24 @@ const SHOW_LABELS: Record<Show, string> = {
   resigned: "Resigned",
   all: "All",
 };
+
+type SortKey = "no" | "name" | "department" | "position" | "type" | "status" | "supervisor" | "ldms" | "appraisal";
+
+const position = (r: MasterRow) => [r.jobPosition, r.jobGrade].filter(Boolean).join(" · ");
+const staffType = (r: MasterRow) => [r.category, r.employmentType].filter(Boolean).join(" · ");
+
+const COLUMNS: { key: SortKey; label: string; value: (r: MasterRow) => string | null }[] = [
+  { key: "no", label: "Employee No.", value: (r) => r.employeeNo },
+  { key: "name", label: "Name", value: (r) => r.fullName },
+  { key: "department", label: "Department", value: (r) => r.department },
+  { key: "position", label: "Position / Grade", value: position },
+  { key: "type", label: "Type", value: staffType },
+  { key: "status", label: "Status", value: (r) => r.status },
+  { key: "supervisor", label: "Supervisor", value: (r) => r.supervisorName ?? r.supervisorNo },
+  { key: "ldms", label: "LDMS", value: (r) => (r.inLdms ? "Yes" : "No") },
+  { key: "appraisal", label: "Appraisal", value: (r) => (r.inAppraisal ? "Yes" : "No") },
+];
+const SORT_VALUES = Object.fromEntries(COLUMNS.map((c) => [c.key, c.value])) as Record<SortKey, (r: MasterRow) => string | null>;
 
 function Badge({ on, yes, no }: { on: boolean; yes: string; no: string }) {
   return (
@@ -67,6 +86,9 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
     });
   }, [rows, query, show]);
 
+  const { sort, toggle } = useColumnSort<SortKey>();
+  const sorted = useMemo(() => sortRows(filtered, sort, SORT_VALUES), [filtered, sort]);
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-3">
@@ -99,29 +121,25 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
         <table className="w-full text-sm">
           <thead className="bg-gray-50 text-left text-text-muted text-xs uppercase tracking-wide">
             <tr>
-              <th className="px-4 py-3 font-medium">Employee No.</th>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Department</th>
-              <th className="px-4 py-3 font-medium">Position / Grade</th>
-              <th className="px-4 py-3 font-medium">Type</th>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Supervisor</th>
-              <th className="px-4 py-3 font-medium">LDMS</th>
-              <th className="px-4 py-3 font-medium">Appraisal</th>
+              {COLUMNS.map((c) => (
+                <SortTh key={c.key} k={c.key} sort={sort} onSort={toggle}>
+                  {c.label}
+                </SortTh>
+              ))}
               <th className="px-4 py-3 font-medium text-right">Edit</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {filtered.slice(0, 500).map((r) => (
+            {sorted.slice(0, 500).map((r) => (
               <tr key={r.employeeNo} className="hover:bg-gray-50">
                 <td className="px-4 py-2.5 text-text-secondary">{r.employeeNo}</td>
                 <td className="px-4 py-2.5 font-medium text-text-primary">{r.fullName}</td>
                 <td className="px-4 py-2.5 text-text-secondary">{r.department ?? "—"}</td>
                 <td className="px-4 py-2.5 text-text-secondary">
-                  {[r.jobPosition, r.jobGrade].filter(Boolean).join(" · ") || "—"}
+                  {position(r) || "—"}
                 </td>
                 <td className="px-4 py-2.5 text-text-secondary">
-                  {[r.category, r.employmentType].filter(Boolean).join(" · ") || "—"}
+                  {staffType(r) || "—"}
                 </td>
                 <td className="px-4 py-2.5">
                   <span

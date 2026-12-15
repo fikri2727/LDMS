@@ -8,7 +8,7 @@ import { closeCycle, openCycle } from "@/app/appraisal/actions";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 import { ScoreCell, StatusPill, type StaffRow } from "@/components/appraisal/ui";
 import { STATUS_RANK, SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
-import { RATING_COLORS, RATINGS, STATUS_COLOR, STATUS_LABEL, deptSplit, fmt, fmtDate, ratingFor } from "@/lib/appraisal";
+import { RATING_COLORS, RATINGS, STATUS_COLOR, STATUS_LABEL, appraisalHref, deptSplit, fmt, fmtDate, ratingFor } from "@/lib/appraisal";
 
 export interface AdminRow extends StaffRow {
   sec: string;
@@ -17,6 +17,7 @@ export interface AdminRow extends StaffRow {
   peersAnswered: number;
 }
 export interface AdminModel {
+  probation: boolean;
   cycle: { id: number; year: number; status: string; open: boolean } | null;
   cycles: { id: number; year: number; status: string; open: boolean }[];
   rows: AdminRow[];
@@ -25,9 +26,11 @@ export interface AdminModel {
 }
 
 const STAGES = ["done", "hod", "appraiser", "draft", "none"] as const;
+/** Probation has no Head of Division step of its own. */
+const stagesOf = (probation: boolean) => STAGES.filter((k) => !(probation && k === "hod"));
 type Group = "all" | "nonunion" | "union";
 type Tab = "dash" | "dept" | "hod" | "list";
-type ListKey = "name" | "no" | "dept" | "appraiser" | "hod" | "status" | "score" | "peers" | "updated";
+type ListKey = "name" | "no" | "dept" | "appraiser" | "hod" | "status" | "score" | "peers" | "joined" | "updated";
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
 interface Stats {
@@ -86,7 +89,8 @@ function AvgCell({ v }: { v: number | null }) {
 
 type GroupKey = "label" | "n" | (typeof STAGES)[number] | "prog" | "avg";
 
-function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; onPick: (k: string) => void }) {
+function GroupTable({ stats, first, onPick, probation }: { stats: Stats[]; first: string; onPick: (k: string) => void; probation: boolean }) {
+  const stages = stagesOf(probation);
   const [sort, setSort] = useState<"low" | "high" | "size" | "score" | "name">("low");
   const by: Record<string, (a: Stats, b: Stats) => number> = {
     low: (a, b) => a.done / a.n - b.done / b.n || b.n - a.n,
@@ -133,7 +137,7 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
               <SortTh k="n" sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
                 Staff
               </SortTh>
-              {STAGES.map((k) => (
+              {stages.map((k) => (
                 <SortTh key={k} k={k} sort={cols.sort} onSort={cols.toggle} right className="px-3 py-3">
                   <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                   {STATUS_LABEL[k].replace("With Head of Division", "With HoD")}
@@ -157,7 +161,7 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
                     <span className="font-medium text-text-primary">{name}</span>
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{g.n}</td>
-                  {STAGES.map((k) => (
+                  {stages.map((k) => (
                     <td key={k} className="px-3 py-2.5 text-right tabular-nums text-text-secondary">
                       {g.c[k] || "–"}
                     </td>
@@ -184,8 +188,9 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
 }
 
 export function AppraisalAdmin({ model }: { model: AdminModel }) {
+  const prob = model.probation;
   const [group, setGroup] = useState<Group>("all");
-  const [tab, setTab] = useState<Tab>("dash");
+  const [tab, setTab] = useState<Tab>(model.probation ? "list" : "dash");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
   const [hod, setHod] = useState("");
@@ -213,7 +218,8 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
   doneScores.forEach((s) => (ratingCount[s.rating] = (ratingCount[s.rating] ?? 0) + 1));
 
   const notes: [string, string][] = [];
-  if (!done && !inProg) notes.push(["info", `All ${total} staff across ${depts.length} departments still need to start.`]);
+  if (!total) notes.push(["info", "Nobody is here yet."]);
+  else if (!done && !inProg) notes.push(["info", `All ${total} staff across ${depts.length} departments still need to start.`]);
   else {
     const started = depts.filter((d) => d.done || d.prog);
     const best = [...started].sort((a, b) => b.done / b.n - a.done / a.n || b.n - a.n)[0];
@@ -246,6 +252,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
     status: (r) => STATUS_RANK[r.status] ?? 0,
     score: (r) => r.score?.total,
     peers: (r) => (r.peersChosen ? r.peersAnswered / r.peersChosen : null),
+    joined: (r) => (r.joined ? new Date(r.joined).getTime() : null),
     updated: (r) => (r.updatedAt ? new Date(r.updatedAt).getTime() : null),
   });
   const deptOptions = [...new Set(pool.map((r) => r.dept))].sort();
@@ -299,16 +306,37 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-primary-dark">HR admin</p>
           <h1 className="text-2xl font-semibold text-text-primary">
-            {group === "all" ? "All staff" : group === "union" ? "Union staff" : "Non-union staff"} appraisals{" "}
-            {model.cycle ? model.cycle.year : ""}
+            {prob
+              ? "Probation appraisals"
+              : `${group === "all" ? "All staff" : group === "union" ? "Union staff" : "Non-union staff"} appraisals ${model.cycle?.year ?? ""}`}
           </h1>
-          <p className="mt-1 text-sm text-text-secondary">Every staff member&apos;s status, score and rating. Open any appraisal to read it in full.</p>
+          <p className="mt-1 text-sm text-text-secondary">
+            {prob
+              ? "Staff with Probation status in HR Master. They fill in the form, then their supervisor or Head of Division approves it."
+              : "Every staff member's status, score and rating. Open any appraisal to read it in full."}
+          </p>
+          <div className="mt-3 inline-flex rounded-xl border border-border bg-gray-50 p-0.5" aria-label="Appraisal type">
+            {(
+              [
+                [false, "Yearly appraisal", "/appraisal/admin"],
+                [true, "Probation appraisal", "/appraisal/admin?kind=probation"],
+              ] as [boolean, string, string][]
+            ).map(([p, l, href]) => (
+              <Link
+                key={l}
+                href={href}
+                aria-current={prob === p ? "page" : undefined}
+                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${prob === p ? "bg-primary-dark text-white" : "text-text-secondary hover:text-text-primary"}`}
+              >
+                {l}
+              </Link>
+            ))}
+          </div>
         </div>
         {model.cycle && (
           // A file download, not a page: a plain link so the browser saves it.
-          // eslint-disable-next-line @next/next/no-html-link-for-pages
           <a
-            href="/appraisal/admin/export"
+            href={`/appraisal/admin/export${prob ? "?kind=probation" : ""}`}
             className="inline-flex items-center gap-1.5 rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
           >
             <Download size={16} /> Export to Excel
@@ -316,7 +344,8 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
         )}
       </div>
 
-      {/* Cycle */}
+      {/* Cycle (probation has none: it is always open) */}
+      {!prob && (
       <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="flex-1 min-w-56">
           <p className="text-sm font-semibold text-text-primary">Appraisal cycle</p>
@@ -366,6 +395,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
         )}
         {msg && <p className="w-full text-sm text-primary-dark">{msg}</p>}
       </div>
+      )}
 
       {/* Group + tabs */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -414,7 +444,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                   <StageBar c={count} n={Math.max(total, 1)} tall />
                 </div>
                 <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-text-secondary">
-                  {STAGES.map((k) => (
+                  {stagesOf(prob).map((k) => (
                     <li key={k} className="flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR[k] }} />
                       {STATUS_LABEL[k]} <b className="text-text-primary">{count[k] ?? 0}</b>
@@ -426,7 +456,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                   {[
                     ["Completed", `${pct(done, total)}%`],
                     ["In progress", inProg],
-                    ["Waiting for HoD", count.hod ?? 0],
+                    prob ? ["Waiting for approval", count.appraiser ?? 0] : ["Waiting for HoD", count.hod ?? 0],
                     ["Average final score", avg === null ? "—" : fmt(avg, 1)],
                   ].map(([l, v]) => (
                     <div key={l} className="rounded-xl bg-gray-50 px-3 py-2">
@@ -479,8 +509,8 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
           </div>
         )}
 
-        {tab === "dept" && <GroupTable stats={depts} first="Department" onPick={(k) => show("dept", k)} />}
-        {tab === "hod" && <GroupTable stats={divs} first="Head of Division" onPick={(k) => show("hod", k)} />}
+        {tab === "dept" && <GroupTable stats={depts} first="Department" onPick={(k) => show("dept", k)} probation={prob} />}
+        {tab === "hod" && <GroupTable stats={divs} first="Head of Division" onPick={(k) => show("hod", k)} probation={prob} />}
 
         {tab === "list" && (
           <div>
@@ -509,7 +539,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
               </select>
               <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border border-border bg-surface px-2 py-2 text-sm">
                 <option value="">All statuses</option>
-                {Object.entries(STATUS_LABEL).map(([k, l]) => (
+                {Object.entries(STATUS_LABEL).filter(([k]) => !(prob && k === "hod")).map(([k, l]) => (
                   <option key={k} value={k}>
                     {l}
                   </option>
@@ -544,8 +574,8 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                     <SortTh k="score" sort={listSort.sort} onSort={listSort.toggle}>
                       Score
                     </SortTh>
-                    <SortTh k="peers" sort={listSort.sort} onSort={listSort.toggle}>
-                      Peers
+                    <SortTh k={prob ? "joined" : "peers"} sort={listSort.sort} onSort={listSort.toggle}>
+                      {prob ? "Date joined" : "Peers"}
                     </SortTh>
                     <SortTh k="updated" sort={listSort.sort} onSort={listSort.toggle}>
                       Updated
@@ -583,17 +613,21 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                         <ScoreCell score={r.score} />
                       </td>
                       <td className="px-4 py-2.5 text-xs text-text-secondary">
-                        {r.peersChosen ? `${r.peersAnswered}/${r.peersChosen} answered` : "–"}
+                        {prob
+                          ? fmtDate(r.joined) || "–"
+                          : r.peersChosen
+                            ? `${r.peersAnswered}/${r.peersChosen} answered`
+                            : "–"}
                       </td>
                       <td className="px-4 py-2.5 text-xs text-text-muted">{r.updatedAt ? fmtDate(r.updatedAt) : "–"}</td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">
                         {r.canReport && (
-                          <Link href={`/appraisal/${r.no}/report`} className="mr-2 text-xs font-medium text-primary-dark hover:underline">
+                          <Link href={appraisalHref(r.no, prob, true)} className="mr-2 text-xs font-medium text-primary-dark hover:underline">
                             Report
                           </Link>
                         )}
                         <Link
-                          href={`/appraisal/${r.no}`}
+                          href={appraisalHref(r.no, prob)}
                           className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
                         >
                           View

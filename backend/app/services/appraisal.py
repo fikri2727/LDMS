@@ -4,6 +4,8 @@
   The same rules live in frontend/src/lib/appraisal.ts for the live score while typing; the server
   recomputes and enforces them on every save and step.
 - Workflow: draft (appraisee) -> appraiser -> hod (Head of Division) -> done.
+- Probation appraisal: the same form for staff on probation, in a shorter flow: draft (appraisee) ->
+  appraiser (the supervisor or the Head of Division approves) -> done. No yearly cycle, no peer feedback.
 - Staff come from the HR Master. Head of Division = going up the supervisor chain, the last person
   before the CEO; staff reporting straight to the CEO have the CEO.
 """
@@ -12,6 +14,7 @@ import copy
 import math
 import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -129,9 +132,9 @@ def _weight(v):
     return int(w) if w.is_integer() else round(w, 2)
 
 
-def _date(v) -> str:
-    v = str(v or "")
-    return v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else ""
+def today_my() -> str:
+    """Today in Malaysia, as the form stores dates."""
+    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
 
 
 def _links(v) -> str:
@@ -144,9 +147,9 @@ STATUS = {
     "draft": {"label": "With appraisee", "step": 1, "owner": "appraisee",
               "edit": {"goalText", "weights", "eval", "behav", "next", "cAppraisee"}},
     "appraiser": {"label": "With appraiser", "step": 2, "owner": "appraiser",
-                  "edit": {"goalText", "weights", "eval", "behav", "dev", "cAppraiser", "dates"}},
+                  "edit": {"goalText", "weights", "eval", "behav", "dev", "cAppraiser"}},
     "hod": {"label": "With Head of Division", "step": 3, "owner": "hod",
-            "edit": {"goalText", "weights", "eval", "behav", "dev", "dates"}},
+            "edit": {"goalText", "weights", "eval", "behav", "dev"}},
     "done": {"label": "Completed", "step": 4, "owner": None, "edit": set()},
 }
 STATUS_LABEL = {"none": "Not started", **{k: v["label"] for k, v in STATUS.items()}}
@@ -210,8 +213,7 @@ def merge_data(stored: dict, incoming: dict, groups: set[str]) -> dict:
     put("dev", "plans", "dev")
     put("comments", "appraiser", "cAppraiser")
     put("comments", "appraisee", "cAppraisee")
-    put("dates", "planning", "dates", _date)
-    put("dates", "review", "dates", _date)
+    # "dates" are never typed in: see _save (planning) and apply_snapshots (review discussion).
     return out
 
 
@@ -233,6 +235,7 @@ class Person:
     sup: str | None
     hod: str | None
     in_appraisal: bool
+    joined: datetime | None = None
 
     @property
     def union(self) -> bool:
@@ -287,6 +290,7 @@ class Directory:
                 sup=sup,
                 hod=head_of_division(r.employee_no) if sup else None,
                 in_appraisal=bool(r.in_appraisal),
+                joined=r.date_joined,
             )
 
     def get(self, no: str | None) -> Person | None:
@@ -330,10 +334,15 @@ def roles_of(me_no: str, emp: Person, status: str = "none", handled: dict | None
     return r
 
 
-def editable_groups(status: str, emp: Person, me_no: str, cycle_open: bool) -> set[str]:
+def may_act(status: str, emp: Person, me_no: str, probation: bool = False) -> bool:
+    """Whose step it is. A probation appraisal can be approved by the supervisor or the Head of Division."""
+    return owner_no(status, emp) == me_no or (probation and status == "appraiser" and emp.hod == me_no)
+
+
+def editable_groups(status: str, emp: Person, me_no: str, cycle_open: bool, probation: bool = False) -> set[str]:
     if not cycle_open or status == "done":
         return set()
-    if owner_no(status, emp) == me_no:
+    if may_act(status, emp, me_no, probation):
         return set(STATUS[status]["edit"])
     if status == "hod" and me_no == emp.no:
         return {"cAppraisee"}
@@ -408,13 +417,13 @@ def action_checks(action: str, data: dict, managers_chosen: int) -> list[str]:
         ]
     elif action == "approve":
         out = [
-            not data["dates"]["review"]
-            and "Enter the review discussion date in Details (the day you discussed it with the staff member).",
             not r["weightOk"] and f"Goal weights must total 100% (now {wt}%).",
             r["goalCount"] < 3 and "At least 3 goals need a weight.",
             r["unrated"] > 0 and f"Evaluate every weighted goal ({r['unrated']} still to evaluate).",
             not r["behavComplete"] and f"Rate all 5 behaviours ({5 - r['behavCount']} still to rate).",
         ]
+    elif action == "approveProbation":  # one person reviews and approves
+        out = action_checks("toHod", data, managers_chosen)
     else:
         out = []
     return [m for m in out if m]
@@ -435,6 +444,12 @@ ACTIONS = {
     "approve": ("hod", "done", "approved the appraisal", False),
     "hodBack": ("hod", "appraiser", "sent it back to the appraiser", True),
 }
+# Probation: the staff member fills it in, then the supervisor or Head of Division approves it. That's all.
+PROBATION_ACTIONS = {
+    "submit": ACTIONS["submit"],
+    "approveProbation": ("appraiser", "done", "approved the probation appraisal", False),
+    "backToAppraisee": ACTIONS["backToAppraisee"],
+}
 
 
 def apply_snapshots(action: str, data: dict) -> dict:
@@ -447,6 +462,9 @@ def apply_snapshots(action: str, data: dict) -> dict:
             b["self"] = b.get("rating")
         for g in d.get("devGoals") or []:
             g["selfEval"] = g.get("eval")
+    # Review discussion date = the day the supervisor finished their review (sent it on, or approved it).
+    if action in ("toHod", "approveProbation") or (action == "approve" and not d["dates"]["review"]):
+        d["dates"]["review"] = today_my()
     if action == "toHod":
         for g in d["goals"]:
             g["apprEval"], g["apprWeight"] = g.get("eval"), g.get("weight")

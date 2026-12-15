@@ -30,7 +30,7 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
       key: "appraisal",
       href: "/appraisal",
       title: "Appraisal",
-      text: "Yearly performance appraisal: your goals, your team's reviews and approvals, peer feedback.",
+      text: "Yearly and probation appraisals: your goals, your team's reviews and approvals, peer feedback.",
     },
     ...(master
       ? [
@@ -77,6 +77,7 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
     { href: "/account", title: "Change my password", app: "My account" },
     { href: "/appraisal", title: "My appraisal", app: "Appraisal" },
     ...(master ? [{ href: "/appraisal/admin", title: "All staff appraisals (HR admin)", app: "Appraisal" }] : []),
+    ...(master ? [{ href: "/appraisal/admin?kind=probation", title: "Probation appraisals (HR admin)", app: "Appraisal" }] : []),
     ...(master ? [{ href: "/master", title: "Upload HR employee report", app: "HR Master" }] : []),
     ...(exit.pendingId ? [{ href: `/exit/${exit.pendingId}`, title: "Fill in my exit interview", app: "Exit Interview" }] : []),
     ...(exit.hr ? [{ href: "/exit/admin", title: "Exit interviews (HR admin)", app: "Exit Interview" }] : []),

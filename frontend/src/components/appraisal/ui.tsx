@@ -47,6 +47,8 @@ export interface StaffRow {
   hodName: string;
   canReport: boolean;
   updatedAt: Date | null;
+  probation: boolean;
+  joined: Date | null;
 }
 
 export function SectionHead({ eyebrow, title, text }: { eyebrow?: string; title: string; text?: string }) {

@@ -22,7 +22,7 @@ from app.models import (
     RoleType,
     User,
 )
-from app.services.appraisal import Directory, compute_score, rating_for
+from app.services.appraisal import Directory, compute_score, rating_for, today_my
 from tests.conftest import login_as
 
 CEO, HOD, APR, STF, MG1, MG2, INT = "T90001", "T90002", "T90003", "T90004", "T90005", "T90006", "T90007"
@@ -166,18 +166,17 @@ def test_full_workflow(db, company):
     form["dev"] = {"summary": "Strong", "plans": "Course"}
     assert apr.post(f"/api/appraisal/form/{STF}/action", json={"action": "toHod", "data": form}).status_code == 200
 
-    # Head of Division: sending back needs a note; approving needs the review date.
+    # Head of Division: sending back needs a note.
     assert hod.post(f"/api/appraisal/form/{STF}/action", json={"action": "hodBack"}).status_code == 400
-    r = hod.post(f"/api/appraisal/form/{STF}/action", json={"action": "approve"})
-    assert r.status_code == 400 and any("review discussion date" in e for e in r.json()["detail"]["errors"])
     # The appraisee may still add a comment while it is with the Head of Division.
     assert staff.put(f"/api/appraisal/form/{STF}", json={"data": {"comments": {"appraisee": "Agreed"}}}).status_code == 200
-    form["dates"] = {"planning": "2026-01-05", "review": "2026-12-01"}
+    form["dates"] = {"planning": "2020-01-05", "review": "2020-12-01"}  # dates are automatic: ignored
     form["behav"][4]["rating"] = "D"
     assert hod.post(f"/api/appraisal/form/{STF}/action", json={"action": "approve", "data": form}).status_code == 200
     db.expire_all()
     assert a.status == "done" and a.handled == {"appraiser": APR, "hod": HOD} and a.approved_at
     assert a.data["comments"]["appraisee"] == "Agreed"
+    assert a.data["dates"] == {"planning": today_my(), "review": today_my()}
     assert a.score_total == pytest.approx(compute_score(a.data["goals"], [b["rating"] for b in a.data["behav"]])["total"])
     assert db.query(AppraisalEvent).filter_by(appraisal_id=a.id).order_by(AppraisalEvent.id).all()[-1].verb.startswith("changed some ratings")
 
@@ -253,3 +252,102 @@ def test_closed_cycle_is_read_only(db, company):
     assert r.status_code == 400 and "closed" in r.json()["detail"]
     assert hr.post("/api/appraisal/admin/cycle", json={"year": 2027}).status_code == 200
     assert as_(company, STF).get("/api/appraisal/home").json()["cycle"]["year"] == 2027
+
+
+# ---------- probation ----------
+
+
+@pytest.fixture
+def on_probation(db, company):
+    db.get(EmployeeMaster, STF).status = "Probation"
+    db.commit()
+    return company
+
+
+P = {"kind": "probation"}
+
+
+def test_probation_staff_then_supervisor_approves(db, on_probation):
+    staff, apr = as_(on_probation, STF), as_(on_probation, APR)
+    url = f"/api/appraisal/form/{STF}"
+    # Probation staff have the probation appraisal, not the yearly one; it needs no open cycle.
+    db.query(AppraisalCycle).update({"status": "CLOSED"})
+    db.commit()
+    h = staff.get("/api/appraisal/home").json()
+    assert h["mine"]["none"] is True and h["probation"]["mine"]["turn"] and h["cycle"]["year"] == 2026
+    assert staff.get(url).status_code == 404 and staff.get(url, params=P).json()["type"] == "Probation"
+    assert as_(on_probation, MG1).get(f"/api/appraisal/form/{MG1}", params=P).status_code == 404  # confirmed staff
+    assert as_(on_probation, MG1).get(url, params=P).status_code == 403
+
+    assert apr.put(url, params=P, json={"data": complete_form()}).status_code == 403  # only the staff member starts it
+    # No peer feedback needed.
+    assert staff.post(f"{url}/action", params=P, json={"action": "submit", "data": complete_form()}).status_code == 200
+    assert staff.put(url, params=P, json={"data": complete_form()}).status_code == 403
+    assert [r["no"] for r in apr.get("/api/appraisal/home").json()["probation"]["staff"]] == [STF]
+    assert {x["id"] for x in apr.get(url, params=P).json()["actions"]} == {"approveProbation", "backToAppraisee"}
+
+    # The yearly steps don't exist here; approving needs the development plans.
+    assert apr.post(f"{url}/action", params=P, json={"action": "toHod"}).status_code == 400
+    errors = apr.post(f"{url}/action", params=P, json={"action": "approveProbation"}).json()["detail"]["errors"]
+    assert errors == ["Write the development plans in Part V."]
+    form = {**complete_form(), "dev": {"summary": "Good", "plans": "Course"}, "dates": {"planning": "", "review": "2026-12-15"}}
+    assert apr.post(f"{url}/action", params=P, json={"action": "approveProbation", "data": form}).status_code == 200
+    db.expire_all()
+    a = db.query(Appraisal).one()
+    assert a.status == "done" and a.handled == {"appraiser": APR} and a.approved_at and a.score_total == 85
+    assert staff.get(url, params=P).json()["canReport"]
+    # HR Master is not touched: HR confirms the staff member there.
+    assert db.get(EmployeeMaster, STF).status == "Probation"
+
+    # After confirmation: the finished probation appraisal stays, and the yearly one opens up.
+    db.get(EmployeeMaster, STF).status = "Confirmed"
+    db.commit()
+    h = staff.get("/api/appraisal/home").json()
+    assert h["probation"]["mine"]["status"] == "done" and h["mine"]["status"] == "none"
+
+
+def test_probation_head_approves_and_hr(db, on_probation):
+    on_probation[MG1].hr_master = True
+    db.commit()
+    staff, hod, hr = as_(on_probation, STF), as_(on_probation, HOD), as_(on_probation, MG1)
+    url = f"/api/appraisal/form/{STF}"
+    form = {**complete_form(), "dev": {"summary": "Good", "plans": ""}, "dates": {"planning": "", "review": "2026-12-15"}}
+    staff.post(f"{url}/action", params=P, json={"action": "submit", "data": form})
+    assert hod.post(f"{url}/action", params=P, json={"action": "backToAppraisee"}).status_code == 400  # note needed
+    assert hod.post(f"{url}/action", params=P, json={"action": "approveProbation", "data": form}).status_code == 200
+    db.expire_all()
+    a = db.query(Appraisal).one()
+    assert a.status == "done" and a.handled == {"hod": HOD}
+
+    body = hr.get("/api/appraisal/admin", params=P).json()
+    assert [r["no"] for r in body["rows"]] == [STF] and [c["year"] for c in body["cycles"]] == [2026]
+    assert STF not in {r["no"] for r in hr.get("/api/appraisal/admin").json()["rows"]}
+    wb = load_workbook(io.BytesIO(hr.get("/api/appraisal/admin/export", params=P).content))
+    assert wb.sheetnames == ["Appraisals"] and wb["Appraisals"].max_row == 2
+
+    # Opening or closing a year leaves probation alone.
+    hr.post("/api/appraisal/admin/cycle", json={"year": 2027})
+    hr.post("/api/appraisal/admin/cycle/close")
+    assert hr.post(f"{url}/reopen", params=P, json={"note": "Wrong rating"}).status_code == 200
+    assert hod.get(url, params=P).json()["myTurn"]
+    assert hr.post(f"{url}/reset", params=P, json={"note": "Start again"}).status_code == 200
+    f = staff.get(url, params=P).json()
+    assert f["status"] == "draft" and f["type"] == "Probation" and f["myTurn"]
+
+
+def test_dates_fill_in_by_themselves(db, on_probation):
+    staff, apr = as_(on_probation, STF), as_(on_probation, APR)
+    url = f"/api/appraisal/form/{STF}"
+    dates = lambda: staff.get(url, params=P).json()["data"]["dates"]
+    assert dates() == {"planning": "", "review": ""}
+    typed = {"planning": "2020-01-01", "review": "2020-01-02"}
+    staff.put(url, params=P, json={"data": {**complete_form(), "dates": typed}})
+    assert dates() == {"planning": today_my(), "review": ""}
+    # The planning date stays the first day, even when it is sent later.
+    a = db.query(Appraisal).one()
+    a.data = {**a.data, "dates": {"planning": "2026-12-01", "review": ""}}
+    db.commit()
+    staff.post(f"{url}/action", params=P, json={"action": "submit"})
+    form = {"dev": {"summary": "Good", "plans": ""}, "dates": typed}
+    assert apr.post(f"{url}/action", params=P, json={"action": "approveProbation", "data": form}).status_code == 200
+    assert dates() == {"planning": "2026-12-01", "review": today_my()}

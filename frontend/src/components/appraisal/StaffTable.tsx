@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ScoreCell, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { appraisalHref } from "@/lib/appraisal";
 import { STATUS_RANK, SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
 
 type Key = "name" | "second" | "status" | "score";
@@ -72,14 +73,14 @@ export function StaffTable({
               <td className="px-4 py-3 text-right whitespace-nowrap">
                 {r.canReport && (
                   <Link
-                    href={`/appraisal/${r.no}/report`}
+                    href={appraisalHref(r.no, r.probation, true)}
                     className="mr-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
                   >
                     Report
                   </Link>
                 )}
                 <Link
-                  href={`/appraisal/${r.no}`}
+                  href={appraisalHref(r.no, r.probation)}
                   className={
                     r.turn
                       ? "rounded-lg bg-primary-dark px-3 py-1.5 text-xs font-medium text-white hover:bg-primary"

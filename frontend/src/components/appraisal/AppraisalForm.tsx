@@ -15,10 +15,12 @@ import {
   GOAL_POINTS,
   PEER_QS,
   PRIMARY_ACTIONS,
+  PROBATION_STEPS,
   RATING_COLORS,
   RATINGS,
   STEPS,
   actionChecks,
+  appraisalHref,
   fmt,
   fmtDate,
   scoreOf,
@@ -37,8 +39,9 @@ export interface FormPeer extends PeerItem {
 }
 
 export interface FormModel {
+  probation: boolean;
   cycle: { year: number; open: boolean };
-  emp: { no: string; name: string; pos: string; grade: string; dept: string; sec: string; loc: string; union: boolean };
+  emp: { no: string; name: string; pos: string; grade: string; dept: string; sec: string; loc: string; union: boolean; joined: string | Date | null };
   exists: boolean;
   type: string;
   status: string;
@@ -74,11 +77,11 @@ const WIZ = [
   { label: "Peers" },
   { label: "Finish" },
 ] as const;
+const PEER_STEP = WIZ.findIndex((w) => w.label === "Peers");
 const ALLOC_COLORS = ["#104281", "#1c5cab", "#2a78d6", "#5598e7", "#86b6ef"];
 
 function stepForMsg(m: string) {
   const at = (l: string) => WIZ.findIndex((w) => w.label === l);
-  if (/review discussion date/.test(m)) return at("Details");
   if (/behaviour/i.test(m)) return at("Behaviours");
   if (/peer feedback/.test(m)) return at("Peers");
   if (/development plans/.test(m)) return at("Plans");
@@ -173,6 +176,12 @@ export function AppraisalForm({ model }: { model: FormModel }) {
   const r = scoreOf(data);
   const managers = peers.filter((p) => p.manager).length;
   const isEmp = model.me === model.emp.no;
+  const prob = model.probation;
+  // Probation has no peer feedback, so that step is left out.
+  const steps = WIZ.map((_, i) => i).filter((i) => !(prob && i === PEER_STEP));
+  const at = steps.indexOf(step);
+  const minManagers = prob ? 0 : model.peerMinManagers;
+  const approvedBy = [...model.history].reverse().find((h) => /approved/.test(h.verb))?.byName;
 
   const flush = useCallback(async () => {
     if (timer.current) clearTimeout(timer.current);
@@ -180,7 +189,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     if (!dirty.current) return true;
     dirty.current = false;
     setSaveState("saving");
-    const res = await saveAppraisal(model.emp.no, latest.current);
+    const res = await saveAppraisal(model.emp.no, latest.current, model.probation);
     if (res.error) {
       setSaveState("error");
       setSaveError(res.error);
@@ -189,7 +198,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     setSaveState("saved");
     setSaveError(null);
     return true;
-  }, [model.emp.no]);
+  }, [model.emp.no, model.probation]);
 
   // Save a moment after the last change, and before leaving the page.
   const update = useCallback(
@@ -229,7 +238,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     });
 
   const mainAction = model.actions.find((a) => PRIMARY_ACTIONS.has(a.id));
-  const missing = mainAction ? actionChecks(mainAction.id, data, managers, model.peerMinManagers) : [];
+  const missing = mainAction ? actionChecks(mainAction.id, data, managers, minManagers) : [];
 
   function goStep(i: number) {
     setStep(i);
@@ -239,7 +248,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
   async function runAction(id: string, needNote: boolean) {
     const label = ACTION_LABEL[id];
     setActErrors([]);
-    const checks = PRIMARY_ACTIONS.has(id) ? actionChecks(id, data, managers, model.peerMinManagers) : [];
+    const checks = PRIMARY_ACTIONS.has(id) ? actionChecks(id, data, managers, minManagers) : [];
     if (needNote && !note.trim()) checks.push("Write a note saying what needs to change.");
     if (checks.length) {
       setActErrors(checks);
@@ -250,13 +259,14 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       toHod: `Send to ${model.hod.name} for approval? You can't change it after this unless it's sent back.`,
       backToAppraisee: `Send it back to ${model.emp.name} to change their goals?`,
       approve: "Approve this appraisal? It will be complete and locked.",
+      approveProbation: `Approve ${model.emp.name}'s probation appraisal? It will be complete and locked.`,
       hodBack: `Send it back to ${model.appraiser.name} with your note?`,
     };
     if (!(await confirm(text[id] ?? `${label}?`))) return;
     if (timer.current) clearTimeout(timer.current);
     dirty.current = false;
     start(async () => {
-      const res = await appraisalStep(model.emp.no, id, note, latest.current);
+      const res = await appraisalStep(model.emp.no, id, note, latest.current, prob);
       if (res.error) {
         setActErrors(res.errors?.length ? res.errors : [res.error]);
         return;
@@ -266,14 +276,15 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     });
   }
 
+  const approver = prob ? "supervisor" : "Head of Division";
   async function reopen() {
     if (!note.trim()) {
       setActErrors(["Write the reason for reopening it."]);
       return;
     }
-    if (!(await confirm("Reopen this completed appraisal and send it back to the Head of Division?"))) return;
+    if (!(await confirm(`Reopen this completed appraisal and send it back to the ${approver}?`))) return;
     start(async () => {
-      const res = await reopenAppraisal(model.emp.no, note);
+      const res = await reopenAppraisal(model.emp.no, note, prob);
       if (res.error) setActErrors([res.error]);
       else {
         setNote("");
@@ -289,13 +300,13 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     }
     if (
       !(await confirm(
-        `Reset ${model.emp.name}'s appraisal to the start? All answers, scores, the rating and their peer feedback will be deleted and cannot be recovered.`,
+        `Reset ${model.emp.name}'s appraisal to the start? All answers, scores${prob ? " and the rating" : ", the rating and their peer feedback"} will be deleted and cannot be recovered.`,
       ))
     )
       return;
     setResetError(null);
     start(async () => {
-      const res = await resetAppraisal(model.emp.no, resetNote);
+      const res = await resetAppraisal(model.emp.no, resetNote, prob);
       if (res.error) setResetError(res.error);
       else {
         setResetNote("");
@@ -340,19 +351,21 @@ export function AppraisalForm({ model }: { model: FormModel }) {
 
   const turnText = (() => {
     const st = model.status;
-    if (st === "done") return "Approved by the Head of Division and locked.";
+    if (st === "done") return prob ? `Approved by ${approvedBy ?? "the supervisor"} and locked.` : "Approved by the Head of Division and locked.";
     if (!model.cycle.open) return "The appraisal cycle is closed. You can read it but not change it.";
     if (model.myTurn)
       return {
         none: "Your turn. Fill in each section, then send it to your appraiser from Finish.",
         draft: "Your turn. Fill in each section, then send it to your appraiser from Finish.",
-        appraiser:
-          "Your turn. Check what the staff member entered and change anything you disagree with. Write the development plans and your comment, then send it to the Head of Division from Finish.",
-        hod: "Your turn. Discuss it with the staff member and make any last changes. Enter the review discussion date in Details, then approve it from Finish.",
+        appraiser: prob
+          ? "Your turn. Discuss it with the staff member, check what they entered and change anything you disagree with. Write the development plans in Plans and your comment, then approve it from Finish."
+          : "Your turn. Check what the staff member entered and change anything you disagree with. Write the development plans and your comment, then send it to the Head of Division from Finish.",
+        hod: "Your turn. Discuss it with the staff member and make any last changes, then approve it from Finish.",
       }[st];
     if (st === "hod" && isEmp)
       return `${model.owner?.name} will discuss it with you before approving. You can still add your comment in Comments.`;
     if (st === "none") return "The staff member has not started it yet.";
+    if (prob && isEmp) return `${model.owner?.name} or ${model.hod.name} will review and approve it. You can read it but not change it.`;
     return `Now with ${model.owner?.name}. You can read it but not change it.`;
   })();
 
@@ -371,7 +384,8 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-primary-dark">
-            {model.type} appraisal · 1 January to 31 December {model.cycle.year}
+            {model.type} appraisal ·{" "}
+            {prob ? `joined ${fmtDate(model.emp.joined) || "—"}` : `1 January to 31 December ${model.cycle.year}`}
           </p>
           <h1 className="text-2xl font-semibold text-text-primary">{model.emp.name}</h1>
           <p className="text-sm text-text-secondary">
@@ -392,7 +406,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
           </div>
           {model.canReport && (
             <Link
-              href={`/appraisal/${model.emp.no}/report`}
+              href={appraisalHref(model.emp.no, prob, true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
             >
               <FileText size={15} /> Report
@@ -403,8 +417,8 @@ export function AppraisalForm({ model }: { model: FormModel }) {
 
       {/* Stage */}
       <div className={`mt-5 rounded-2xl border p-4 ${model.myTurn ? "border-primary/40 bg-primary/5" : "border-border bg-surface"}`}>
-        <ol className="mb-3 grid grid-cols-3 gap-2">
-          {STEPS.map((s, i) => {
+        <ol className={`mb-3 grid gap-2 ${prob ? "grid-cols-2" : "grid-cols-3"}`}>
+          {(prob ? PROBATION_STEPS : STEPS).map((s, i) => {
             const n = i + 1;
             const done = model.status === "done" || n < model.step;
             const cur = n === model.step && model.status !== "done";
@@ -433,7 +447,8 @@ export function AppraisalForm({ model }: { model: FormModel }) {
 
       {/* Steps */}
       <nav className="mt-5 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1" aria-label="Appraisal steps">
-        {WIZ.map((w, i) => {
+        {steps.map((i, n) => {
+          const w = WIZ[i];
           const done =
             (w.label === "Goals" && r.weightOk && r.goalCount >= 3 && !r.unrated) ||
             (w.label === "Behaviours" && r.behavComplete) ||
@@ -457,7 +472,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                   i === step ? "bg-white/20" : done ? "bg-emerald-100 text-emerald-700" : "bg-gray-100"
                 }`}
               >
-                {done && i !== step ? <Check size={11} /> : i + 1}
+                {done && i !== step ? <Check size={11} /> : n + 1}
               </span>
               {w.label}
             </button>
@@ -479,6 +494,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                 ["Appraiser", model.appraiser.name],
                 ["Head of Division", model.hod.name],
                 ["Appraisal type", model.type],
+                ...(prob ? [["Date joined", fmtDate(model.emp.joined) || "—"]] : []),
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-xs text-text-muted">{k}</dt>
@@ -488,18 +504,15 @@ export function AppraisalForm({ model }: { model: FormModel }) {
             </dl>
             <div className="mt-5 grid max-w-xl gap-4 sm:grid-cols-2">
               {(["planning", "review"] as const).map((k) => (
-                <Field key={k} label={k === "planning" ? "Planning date" : "Review discussion date"}>
-                  {can.has("dates") ? (
-                    <input
-                      type="date"
-                      value={data.dates[k]}
-                      onChange={(e) => update((d) => ({ ...d, dates: { ...d.dates, [k]: e.target.value } }))}
-                      className={inputCls}
-                    />
-                  ) : (
-                    <p className="py-2 text-sm text-text-primary">{data.dates[k] ? fmtDate(data.dates[k]) : "Not set yet"}</p>
-                  )}
-                </Field>
+                <div key={k} className="text-sm">
+                  <p className="text-xs text-text-muted">{k === "planning" ? "Planning date" : "Review discussion date"}</p>
+                  <p className="font-medium text-text-primary">{data.dates[k] ? fmtDate(data.dates[k]) : "—"}</p>
+                  <p className="mt-0.5 text-xs text-text-muted">
+                    {k === "planning"
+                      ? "Automatic: the day the staff member starts filling it in."
+                      : `Automatic: the day the supervisor ${prob ? "approves it" : "finishes the review"}.`}
+                  </p>
+                </div>
               ))}
             </div>
           </Card>
@@ -513,7 +526,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
               title="Goals"
               text="Write at least 3 goals. Their weights must add up to 100%. Goals make up 60% of the score."
             >
-              <div className="mb-4">
+              <div className="sticky top-16 z-10 -mx-5 mb-4 border-b border-border bg-surface/95 px-5 py-3 backdrop-blur">
                 <div className="mb-1 flex items-center justify-between text-xs">
                   <span className="font-medium text-text-secondary">Weight split</span>
                   <span
@@ -1029,17 +1042,18 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                 model.status === "done"
                   ? "Completed"
                   : mainAction
-                    ? { submit: "Send to your appraiser", toHod: "Send to the Head of Division", approve: "Approve this appraisal" }[mainAction.id] ?? "Finish"
+                    ? { submit: "Send to your appraiser", toHod: "Send to the Head of Division", approve: "Approve this appraisal", approveProbation: "Approve this probation appraisal" }[mainAction.id] ?? "Finish"
                     : `With ${model.owner?.name ?? "the appraisee"}`
               }
               text={
                 model.status === "done"
-                  ? `Approved by ${model.hod.name}. The appraisal is locked.`
+                  ? `Approved by ${approvedBy ?? model.hod.name}. The appraisal is locked.`
                   : mainAction
                     ? {
                         submit: `Appraiser: ${model.appraiser.name}. After you send it, you can't change it unless your appraiser sends it back.`,
                         toHod: `Head of Division: ${model.hod.name}. After you send it, you can't change it unless the Head of Division sends it back.`,
                         approve: `Staff member: ${model.emp.name}. Once approved, the appraisal is complete and locked.`,
+                        approveProbation: `Staff member: ${model.emp.name}. Once approved, the appraisal is complete and locked.`,
                       }[mainAction.id]
                     : isEmp
                       ? "Nothing for you to do here right now."
@@ -1101,7 +1115,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
               {model.canReopen && (
                 <div className="space-y-3 rounded-xl border border-border p-4">
                   <p className="text-sm font-semibold text-text-primary">HR: reopen this appraisal</p>
-                  <p className="text-xs text-text-muted">Sends it back to the Head of Division to change and approve again. The reason is kept in the history.</p>
+                  <p className="text-xs text-text-muted">Sends it back to the {approver} to change and approve again. The reason is kept in the history.</p>
                   <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason for reopening" className={inputCls} />
                   {actErrors.length > 0 && <p className="text-sm text-rose-700">{actErrors.join(" ")}</p>}
                   <button
@@ -1110,7 +1124,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     onClick={reopen}
                     className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
                   >
-                    Reopen for the Head of Division
+                    Reopen for the {approver}
                   </button>
                 </div>
               )}
@@ -1118,7 +1132,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                 <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-4">
                   <p className="text-sm font-semibold text-rose-700">HR: reset this appraisal</p>
                   <p className="text-xs text-text-muted">
-                    Deletes all answers, scores, the rating and the peer feedback about this person, and starts again from step 1.
+                    Deletes all answers, scores{prob ? " and the rating" : ", the rating and the peer feedback about this person"}, and starts again from step 1.
                     It cannot be undone. The reason is kept in the history.
                   </p>
                   <textarea
@@ -1174,20 +1188,20 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       <div className="mt-6 flex items-center justify-between">
         <button
           type="button"
-          onClick={() => goStep(step - 1)}
+          onClick={() => goStep(steps[at - 1])}
           className={`rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50 ${step === 0 ? "invisible" : ""}`}
         >
           ← Back
         </button>
         <span className="text-xs text-text-muted">
-          Step {step + 1} of {WIZ.length}
+          Step {at + 1} of {steps.length}
         </span>
         <button
           type="button"
-          onClick={() => goStep(step + 1)}
-          className={`rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary ${step === WIZ.length - 1 ? "invisible" : ""}`}
+          onClick={() => goStep(steps[at + 1])}
+          className={`rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary ${at === steps.length - 1 ? "invisible" : ""}`}
         >
-          Next: {WIZ[Math.min(step + 1, WIZ.length - 1)].label} →
+          Next: {WIZ[steps[Math.min(at + 1, steps.length - 1)]].label} →
         </button>
       </div>
     </div>

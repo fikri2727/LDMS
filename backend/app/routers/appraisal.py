@@ -6,7 +6,7 @@ complete before moving on. The page's own checks are only for showing them early
 
 import io
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -14,6 +14,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import DB, CurrentUser, require
@@ -38,6 +39,7 @@ from app.services.appraisal import (
     PEER_MAX,
     PEER_MIN_MANAGERS,
     PEER_QS,
+    PROBATION_ACTIONS,
     STATUS,
     STATUS_LABEL,
     Directory,
@@ -49,11 +51,13 @@ from app.services.appraisal import (
     editable_groups,
     handlers,
     hod_changed,
+    may_act,
     merge_data,
     owner_no,
     peers_of,
     roles_of,
     score_of,
+    today_my,
 )
 
 router = APIRouter(prefix="/api/appraisal", tags=["appraisal"])
@@ -61,17 +65,66 @@ router = APIRouter(prefix="/api/appraisal", tags=["appraisal"])
 HrUser = Annotated[User, Depends(require(can_manage_master, "Only HR can open the appraisal admin."))]
 
 
+# Yearly appraisals belong to a year's cycle. Probation appraisals use the same tables under one
+# permanent "cycle" (year 0) that is always open and never listed with the years.
+Kind = Literal["yearly", "probation"]
+PROBATION_YEAR = 0
+
+
 # ---------- helpers ----------
+
+
+def yearly_cycles(db: Session) -> list[AppraisalCycle]:
+    return list(db.scalars(
+        select(AppraisalCycle).where(AppraisalCycle.year != PROBATION_YEAR).order_by(AppraisalCycle.year.desc())).all())
 
 
 def current_cycle(db: Session) -> AppraisalCycle | None:
     """The open cycle with the latest year, else the latest closed one."""
-    cycles = db.scalars(select(AppraisalCycle).order_by(AppraisalCycle.year.desc())).all()
+    cycles = yearly_cycles(db)
     return next((c for c in cycles if c.status == "OPEN"), cycles[0] if cycles else None)
 
 
+def probation_cycle(db: Session, create: bool = False) -> AppraisalCycle:
+    """The permanent probation "cycle". Saved the first time somebody starts a probation appraisal;
+    until then a stand-in with no records is returned."""
+    find = select(AppraisalCycle).where(AppraisalCycle.year == PROBATION_YEAR)
+    c = db.scalar(find)
+    if c or not create:
+        return c or AppraisalCycle(id=-1, year=PROBATION_YEAR, status="PROBATION")
+    try:
+        with db.begin_nested():
+            c = AppraisalCycle(year=PROBATION_YEAR, status="PROBATION")
+            db.add(c)
+    except IntegrityError:  # two people started the very first one at the same moment
+        c = db.scalar(find)
+    return c
+
+
+def is_probation(c: AppraisalCycle | None) -> bool:
+    return bool(c) and c.year == PROBATION_YEAR
+
+
+def is_open(c: AppraisalCycle) -> bool:
+    return is_probation(c) or c.status == "OPEN"
+
+
+def cycle_for(db: Session, kind: Kind, writing: bool = False) -> AppraisalCycle:
+    return probation_cycle(db) if kind == "probation" else require_cycle(current_cycle(db), writing)
+
+
+def has_form(p: Person, a: Appraisal | None, cycle: AppraisalCycle | None) -> bool:
+    """Probation staff have the probation appraisal, everyone else the yearly one. Anything already
+    started stays where it is when the person's status changes."""
+    if not p.appraisee:
+        return False
+    if is_probation(cycle):
+        return p.prob or (a is not None and a.status != "draft")
+    return not p.prob or a is not None
+
+
 def cycle_out(c: AppraisalCycle | None) -> dict | None:
-    return {"id": c.id, "year": c.year, "status": c.status, "open": c.status == "OPEN"} if c else None
+    return {"id": c.id, "year": c.year, "status": c.status, "open": is_open(c)} if c else None
 
 
 def appraisals_by_no(db: Session, cycle: AppraisalCycle | None) -> dict[str, Appraisal]:
@@ -80,8 +133,8 @@ def appraisals_by_no(db: Session, cycle: AppraisalCycle | None) -> dict[str, App
     return {a.employee_no: a for a in db.scalars(select(Appraisal).where(Appraisal.cycle_id == cycle.id)).all()}
 
 
-def type_for(p: Person) -> str:
-    return "Confirmation" if p.prob else "Annual Review"
+def type_for(p: Person, cycle: AppraisalCycle | None = None) -> str:
+    return "Probation" if is_probation(cycle) else "Confirmation" if p.prob else "Annual Review"
 
 
 def score_brief(a: Appraisal | None) -> dict | None:
@@ -92,14 +145,14 @@ def score_brief(a: Appraisal | None) -> dict | None:
     return {"total": r["total"], "rating": r["rating"]["n"], "label": r["rating"]["label"]}
 
 
-def person_out(p: Person, d: Directory) -> dict:
+def person_out(p: Person, d: Directory, cycle: AppraisalCycle | None = None) -> dict:
     return {
         "no": p.no, "name": p.name, "pos": p.pos, "grade": p.grade, "dept": p.dept, "sec": p.sec, "loc": p.loc,
-        "union": p.union, "type": type_for(p),
+        "union": p.union, "type": type_for(p, cycle), "joined": p.joined,
     }
 
 
-def row_out(p: Person, a: Appraisal | None, d: Directory, me_no: str, hr: bool = False) -> dict:
+def row_out(p: Person, a: Appraisal | None, d: Directory, me_no: str, hr: bool = False, probation: bool = False) -> dict:
     st = a.status if a else "none"
     who = handlers(st, a.handled if a else {}, p)
     turn = bool(a) and st != "done" and owner_no(st, p) == me_no
@@ -111,12 +164,13 @@ def row_out(p: Person, a: Appraisal | None, d: Directory, me_no: str, hr: bool =
         "hodNo": who["hod"], "hodName": d.name(who["hod"]),
         "canReport": bool(a) and can_see_report(st, roles, hr),
         "updatedAt": a.updated_at if a else None,
+        "probation": probation, "joined": p.joined,
     }
 
 
-def load_person(d: Directory, no: str) -> Person:
+def load_person(db: Session, d: Directory, cycle: AppraisalCycle, no: str) -> Person:
     p = d.get(no)
-    if not p or not p.appraisee:
+    if not p or not has_form(p, get_appraisal(db, cycle, no), cycle):
         raise HTTPException(404, "No appraisal for this staff number.")
     return p
 
@@ -164,19 +218,29 @@ def home(db: DB, user: CurrentUser):
     me_no = user.staff_no
     me = d.get(me_no)
     by_no = appraisals_by_no(db, cycle)
+    yearly = [p for p in d.appraisees() if has_form(p, by_no.get(p.no), cycle)]
+    pc = probation_cycle(db)
+    prob_by_no = appraisals_by_no(db, pc)
+    prob = [row_out(p, prob_by_no.get(p.no), d, me_no, hr, True) for p in d.appraisees() if has_form(p, prob_by_no.get(p.no), pc)]
+    prob_mine = next((r for r in prob if r["no"] == me_no), None)
+    if prob_mine:
+        prob_mine["turn"] = prob_mine["status"] == "none" or prob_mine["turn"]
 
     mine = None
     if me:
         if not me.appraisee:
             mine = {"none": True, "reason": "You are not in this year's appraisal group in the HR Master."
                     if not me.in_appraisal else "The HR Master has no appraiser (supervisor) above you."}
+        elif me not in yearly:
+            mine = {"none": True, "reason": "You are on probation, so you have a probation appraisal. "
+                                            "The yearly appraisal starts after you are confirmed."}
         else:
             a = by_no.get(me_no)
             mine = {"none": False, "type": a.type if a else type_for(me), **row_out(me, a, d, me_no, hr)}
             mine["turn"] = mine["status"] == "none" or mine["turn"]
 
-    team = [row_out(p, by_no.get(p.no), d, me_no, hr) for p in d.appraisees() if p.sup == me_no and p.no != me_no]
-    division = [row_out(p, by_no.get(p.no), d, me_no, hr) for p in d.appraisees() if p.hod == me_no and p.no != me_no]
+    team = [row_out(p, by_no.get(p.no), d, me_no, hr) for p in yearly if p.sup == me_no and p.no != me_no]
+    division = [row_out(p, by_no.get(p.no), d, me_no, hr) for p in yearly if p.hod == me_no and p.no != me_no]
 
     peer_requests, my_peers = [], []
     if cycle:
@@ -186,7 +250,7 @@ def home(db: DB, user: CurrentUser):
         ).all():
             if p := d.get(x.employee_no):
                 peer_requests.append({"no": p.no, "name": p.name, "pos": p.pos, "dept": p.dept, "done": bool(x.submitted_at)})
-        if me and me.appraisee:
+        if me in yearly:
             my_peers = [
                 {**(d.get(x.peer_no).brief() if d.get(x.peer_no) else {"no": x.peer_no, "name": "Not listed", "manager": False}),
                  "answered": bool(x.submitted_at)}
@@ -201,6 +265,12 @@ def home(db: DB, user: CurrentUser):
         "mine": mine,
         "team": team,
         "division": division,
+        "probation": {
+            "mine": prob_mine,
+            # The supervisor's own staff first, then the rest of the division for its head.
+            "staff": sorted((r for r in prob if r["no"] != me_no and me_no in (r["appraiserNo"], r["hodNo"])),
+                            key=lambda r: (not r["turn"], r["appraiserNo"] != me_no, r["name"])),
+        },
         "peerRequests": peer_requests,
         "myPeers": my_peers,
         "peerMax": PEER_MAX,
@@ -225,28 +295,29 @@ def staff_search(db: DB, user: CurrentUser, q: str = ""):
 
 def form_out(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, a: Appraisal | None, user: User) -> dict:
     me_no, hr = user.staff_no, can_manage_master(user)
+    prob, opened = is_probation(cycle), is_open(cycle)
     st = a.status if a else "none"
     handled = a.handled if a else {}
     roles = roles_of(me_no, p, st, handled)
     if not roles and not hr:
         raise HTTPException(403, "You can only open your own appraisal, your team's or your division's.")
     data = normalize(a.data) if a else blank_data()
-    groups = editable_groups("draft" if st == "none" else st, p, me_no, cycle.status == "OPEN")
+    groups = editable_groups("draft" if st == "none" else st, p, me_no, opened, prob)
     if st == "none" and me_no != p.no:
         groups = set()  # only the appraisee starts it
     who = handlers(st, handled, p)
     owner = owner_no("draft" if st == "none" else st, p) if st != "done" else None
-    my_turn = st != "done" and owner == me_no and cycle.status == "OPEN"
+    my_turn = st != "done" and may_act("draft" if st == "none" else st, p, me_no, prob) and opened
 
     actions = []
     if my_turn and st != "none":
-        for aid, (frm, to, _verb, need_note) in ACTIONS.items():
+        for aid, (frm, to, _verb, need_note) in (PROBATION_ACTIONS if prob else ACTIONS).items():
             if frm == st:
                 actions.append({"id": aid, "to": to, "needNote": need_note})
     elif my_turn and st == "none":
         actions.append({"id": "submit", "to": "appraiser", "needNote": False})
 
-    peer_rows = peers_of(db, cycle.id, p.no)
+    peer_rows = [] if prob else peers_of(db, cycle.id, p.no)
     can_read_answers = bool(roles) or hr
     peers = []
     for x in peer_rows:
@@ -265,9 +336,10 @@ def form_out(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, a: App
 
     return {
         "cycle": cycle_out(cycle),
-        "emp": person_out(p, d),
+        "probation": prob,
+        "emp": person_out(p, d, cycle),
         "exists": bool(a),
-        "type": a.type if a else type_for(p),
+        "type": a.type if a else type_for(p, cycle),
         "status": st,
         "statusLabel": STATUS_LABEL[st],
         "step": STATUS.get(st, {}).get("step", 0),
@@ -282,23 +354,23 @@ def form_out(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, a: App
         "myTurn": my_turn,
         "actions": actions,
         "peers": peers,
-        "peerCanEdit": me_no == p.no and cycle.status == "OPEN",
+        "peerCanEdit": me_no == p.no and opened and not prob,
         "peerMax": PEER_MAX,
         "peerMinManagers": PEER_MIN_MANAGERS,
         "history": history,
         "canReport": bool(a) and can_see_report(st, roles, hr),
-        "canReopen": hr and st == "done" and cycle.status == "OPEN",
-        "canReset": hr and st != "none" and cycle.status == "OPEN",
+        "canReopen": hr and st == "done" and opened,
+        "canReset": hr and st != "none" and opened,
         "updatedAt": a.updated_at if a else None,
         "approvedAt": a.approved_at if a else None,
     }
 
 
 @router.get("/form/{no}")
-def get_form(no: str, db: DB, user: CurrentUser):
+def get_form(no: str, db: DB, user: CurrentUser, kind: Kind = "yearly"):
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db))
-    p = load_person(d, no)
+    cycle = cycle_for(db, kind)
+    p = load_person(db, d, cycle, no)
     return form_out(db, d, cycle, p, get_appraisal(db, cycle, no), user)
 
 
@@ -312,13 +384,17 @@ def _save(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, user: Use
     if a is None:
         if me_no != p.no:
             raise HTTPException(403, "Only the staff member can start their appraisal.")
-        a = Appraisal(cycle_id=cycle.id, employee_no=p.no, type=type_for(p), status="draft", data=blank_data(), handled={})
+        if is_probation(cycle):
+            cycle = probation_cycle(db, create=True)
+        a = Appraisal(cycle_id=cycle.id, employee_no=p.no, type=type_for(p, cycle), status="draft", data=blank_data(), handled={})
         db.add(a)
         db.flush()
-    groups = editable_groups(a.status, p, me_no, True)
+    groups = editable_groups(a.status, p, me_no, True, is_probation(cycle))
     if not groups:
         raise HTTPException(403, "It's not your turn to change this appraisal.")
     data = merge_data(normalize(a.data), incoming, groups)
+    if a.status == "draft" and not data["dates"]["planning"]:
+        data["dates"]["planning"] = today_my()  # the day the staff member first filled it in
     r = score_of(data)
     a.data = data
     a.score_total, a.rating_n = r["total"], r["rating"]["n"]
@@ -327,10 +403,10 @@ def _save(db: Session, d: Directory, cycle: AppraisalCycle, p: Person, user: Use
 
 
 @router.put("/form/{no}")
-def save_form(no: str, body: SaveIn, db: DB, user: CurrentUser):
+def save_form(no: str, body: SaveIn, db: DB, user: CurrentUser, kind: Kind = "yearly"):
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db), writing=True)
-    p = load_person(d, no)
+    cycle = cycle_for(db, kind, writing=True)
+    p = load_person(db, d, cycle, no)
     a = _save(db, d, cycle, p, user, body.data)
     db.commit()
     return {"ok": True, "updatedAt": a.updated_at, "status": a.status}
@@ -343,22 +419,25 @@ class ActionIn(BaseModel):
 
 
 @router.post("/form/{no}/action")
-def do_action(no: str, body: ActionIn, db: DB, user: CurrentUser):
+def do_action(no: str, body: ActionIn, db: DB, user: CurrentUser, kind: Kind = "yearly"):
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db), writing=True)
-    p = load_person(d, no)
-    if body.action not in ACTIONS:
+    cycle = cycle_for(db, kind, writing=True)
+    p = load_person(db, d, cycle, no)
+    prob = is_probation(cycle)
+    actions = PROBATION_ACTIONS if prob else ACTIONS
+    if body.action not in actions:
         raise bad("Unknown step.")
-    frm, to, verb, need_note = ACTIONS[body.action]
+    frm, to, verb, need_note = actions[body.action]
     a = get_appraisal(db, cycle, no)
     if body.data is not None and (a is not None or user.staff_no == p.no):
         a = _save(db, d, cycle, p, user, body.data)
     if a is None:
         raise bad("Fill in the appraisal first.")
-    if a.status != frm or owner_no(a.status, p) != user.staff_no:
+    if a.status != frm or not may_act(a.status, p, user.staff_no, prob):
         raise HTTPException(403, "It's not your turn to do this step.")
     note = body.note.strip()[:2000]
-    errors = action_checks(body.action, a.data, managers_chosen(db, d, cycle.id, p.no))
+    # No peer feedback on probation, so nothing to check there.
+    errors = action_checks(body.action, a.data, PEER_MIN_MANAGERS if prob else managers_chosen(db, d, cycle.id, p.no))
     if need_note and not note:
         errors.append("Write a note saying what needs to change.")
     if errors:
@@ -372,6 +451,9 @@ def do_action(no: str, body: ActionIn, db: DB, user: CurrentUser):
         handled["appraiser"] = user.staff_no
     if body.action == "approve":
         handled["hod"] = user.staff_no
+        a.approved_at = utcnow()
+    if body.action == "approveProbation":
+        handled["appraiser" if user.staff_no == p.sup else "hod"] = user.staff_no
         a.approved_at = utcnow()
     if body.action == "hodBack":
         handled.pop("appraiser", None)
@@ -390,36 +472,38 @@ class NoteIn(BaseModel):
 
 
 @router.post("/form/{no}/reopen")
-def reopen(no: str, body: NoteIn, db: DB, user: HrUser):
-    """HR: send a completed appraisal back to the Head of Division (reason required, logged)."""
+def reopen(no: str, body: NoteIn, db: DB, user: HrUser, kind: Kind = "yearly"):
+    """HR: send a completed appraisal back to whoever approves it (reason required, logged)."""
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db), writing=True)
-    load_person(d, no)
+    cycle = cycle_for(db, kind, writing=True)
+    load_person(db, d, cycle, no)
     a = get_appraisal(db, cycle, no)
     if not a or a.status != "done":
         raise bad("Only a completed appraisal can be reopened.")
     note = body.note.strip()[:2000]
     if not note:
         raise bad("Write the reason for reopening it.")
-    handled = dict(a.handled or {})
-    handled.pop("hod", None)
-    a.handled, a.status, a.approved_at, a.updated_at = handled, "hod", None, utcnow()
+    prob = is_probation(cycle)
+    to = "appraiser" if prob else "hod"
+    handled = {} if prob else {k: v for k, v in (a.handled or {}).items() if k != "hod"}
+    a.handled, a.status, a.approved_at, a.updated_at = handled, to, None, utcnow()
     db.add(AppraisalEvent(appraisal_id=a.id, by_no=user.staff_no, action="reopen",
-                          verb="reopened it for the Head of Division (HR)", from_status="done", to_status="hod", note=note))
+                          verb=f"reopened it for the {'supervisor' if prob else 'Head of Division'} (HR)",
+                          from_status="done", to_status=to, note=note))
     db.commit()
     return {"ok": True}
 
 
 @router.post("/form/{no}/reset")
-def reset(no: str, body: NoteIn, db: DB, user: HrUser):
+def reset(no: str, body: NoteIn, db: DB, user: HrUser, kind: Kind = "yearly"):
     """HR: wipe an appraisal back to the start (all answers, scores and the peer feedback about this person).
 
     The staff member fills it in again from step 1. The record itself stays, so the history keeps
     who reset it, when and why.
     """
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db), writing=True)
-    p = load_person(d, no)
+    cycle = cycle_for(db, kind, writing=True)
+    p = load_person(db, d, cycle, no)
     a = get_appraisal(db, cycle, no)
     if not a:
         raise bad("This appraisal has not been started, so there is nothing to reset.")
@@ -428,13 +512,14 @@ def reset(no: str, body: NoteIn, db: DB, user: HrUser):
         raise bad("Write the reason for resetting it.")
     from_status = a.status
     peers = peers_of(db, cycle.id, p.no)
+    cleared = "clearing all answers" + ("" if is_probation(cycle) else f" and {len(peers)} peer feedback")
     for x in peers:
         db.delete(x)
-    a.type, a.status, a.data, a.handled = type_for(p), "draft", blank_data(), {}
+    a.type, a.status, a.data, a.handled = type_for(p, cycle), "draft", blank_data(), {}
     a.score_total = a.rating_n = a.approved_at = None
     a.updated_at = utcnow()
     db.add(AppraisalEvent(appraisal_id=a.id, by_no=user.staff_no, action="reset",
-                          verb=f"reset it to the start, clearing all answers and {len(peers)} peer feedback (HR)",
+                          verb=f"reset it to the start, {cleared} (HR)",
                           from_status=from_status, to_status="draft", note=note))
     db.commit()
     return {"ok": True}
@@ -453,7 +538,7 @@ def set_peers(body: PeersIn, db: DB, user: CurrentUser):
     d = Directory(db)
     cycle = require_cycle(current_cycle(db), writing=True)
     me = d.get(user.staff_no)
-    if not me or not me.appraisee:
+    if not me or not has_form(me, get_appraisal(db, cycle, me.no), cycle):
         raise HTTPException(403, "Only staff with an appraisal choose peers.")
     wanted: list[str] = []
     for no in body.peers:
@@ -523,9 +608,10 @@ def submit_peer_form(no: str, body: PeerAnswersIn, db: DB, user: CurrentUser):
 
 
 @router.get("/admin")
-def admin(db: DB, user: HrUser):
+def admin(db: DB, user: HrUser, kind: Kind = "yearly"):
     d = Directory(db)
-    cycle = current_cycle(db)
+    prob = kind == "probation"
+    cycle = probation_cycle(db) if prob else current_cycle(db)
     by_no = appraisals_by_no(db, cycle)
     peers: dict[str, list[AppraisalPeer]] = {}
     if cycle:
@@ -534,12 +620,13 @@ def admin(db: DB, user: HrUser):
     rows = []
     for p in d.appraisees():
         a = by_no.get(p.no)
-        r = row_out(p, a, d, user.staff_no, True)
+        if not has_form(p, a, cycle):
+            continue
+        r = row_out(p, a, d, user.staff_no, True, prob)
         chosen = peers.get(p.no, [])
-        rows.append({**r, "sec": p.sec, "type": a.type if a else type_for(p),
+        rows.append({**r, "sec": p.sec, "type": a.type if a else type_for(p, cycle),
                      "peersChosen": len(chosen), "peersAnswered": sum(1 for x in chosen if x.submitted_at)})
-    cycles = db.scalars(select(AppraisalCycle).order_by(AppraisalCycle.year.desc())).all()
-    return {"cycle": cycle_out(cycle), "cycles": [cycle_out(c) for c in cycles], "rows": rows,
+    return {"probation": prob, "cycle": cycle_out(cycle), "cycles": [cycle_out(c) for c in yearly_cycles(db)], "rows": rows,
             "masterEmpty": not d.people, "thisYear": utcnow().year}
 
 
@@ -589,16 +676,18 @@ def _sheet(ws, head: list[str], rows: list[list]):
 
 
 @router.get("/admin/export")
-def export(db: DB, user: HrUser):
+def export(db: DB, user: HrUser, kind: Kind = "yearly"):
     d = Directory(db)
-    cycle = require_cycle(current_cycle(db))
+    cycle = cycle_for(db, kind)
+    prob = is_probation(cycle)
     by_no = appraisals_by_no(db, cycle)
+    people = [p for p in d.appraisees() if has_form(p, by_no.get(p.no), cycle)]
     peer_rows = db.scalars(select(AppraisalPeer).where(AppraisalPeer.cycle_id == cycle.id).order_by(AppraisalPeer.id)).all()
     peers: dict[str, list[AppraisalPeer]] = {}
     for x in peer_rows:
         peers.setdefault(x.employee_no, []).append(x)
 
-    head = ["Staff no", "Name", "Position", "Grade", "Group", "Department", "Section", "Appraisal type", "Year",
+    head = ["Staff no", "Name", "Position", "Grade", "Group", "Department", "Section", "Appraisal type", "Date joined" if prob else "Year",
             "Appraiser no", "Appraiser", "Head of Division no", "Head of Division", "Status",
             "Goals score (/100)", "Behaviours score (/100)", "Overall score", "Rating", "Rating label",
             "Planning date", "Review discussion date", "Approved on", "Last updated"]
@@ -613,14 +702,15 @@ def export(db: DB, user: HrUser):
              "Appraiser comment", "Appraisee comment", "Peers chosen", "Peers answered"]
 
     rows = []
-    for p in d.appraisees():
+    for p in people:
         a = by_no.get(p.no)
         st = a.status if a else "none"
         data = normalize(a.data) if a else None
         r = score_of(data) if data and st != "draft" else None
         who = handlers(st, a.handled if a else {}, p)
         row = [p.no, p.name, p.pos, p.grade, "Union" if p.union else "Non-union", p.dept, p.sec,
-               a.type if a else type_for(p), cycle.year, who["sup"], d.name(who["sup"]), who["hod"], d.name(who["hod"]),
+               a.type if a else type_for(p, cycle),
+               (p.joined.strftime("%Y-%m-%d") if p.joined else None) if prob else cycle.year, who["sup"], d.name(who["sup"]), who["hod"], d.name(who["hod"]),
                STATUS_LABEL[st],
                round(r["goalsScore"], 2) if r else None, round(r["behavUsed"], 3) if r else None,
                r["total"] if r else None, r["rating"]["n"] if r else None, r["rating"]["label"] if r else None,
@@ -650,7 +740,7 @@ def export(db: DB, user: HrUser):
     phead = ["Staff no", "Name", "Department", "Appraiser", "Head of Division", "Peer staff no", "Peer name",
              "Peer position", "Peer department", "Peer status", "Submitted on"] + [f"Q{i} {q['text']}" for i, q in enumerate(PEER_QS, 1)]
     prows = []
-    for p in d.appraisees():
+    for p in people:
         a = by_no.get(p.no)
         who = handlers(a.status if a else "none", a.handled if a else {}, p)
         for x in peers.get(p.no, []):
@@ -661,12 +751,13 @@ def export(db: DB, user: HrUser):
                           x.submitted_at.strftime("%Y-%m-%d") if done else None]
                          + [((x.answers or {}).get(q["id"]) if not q["opts"] else ANSWER_LABEL.get((x.answers or {}).get(q["id"])))
                             if done else None for q in PEER_QS])
-    _sheet(wb.create_sheet("Peer feedback"), phead, prows)
+    if not prob:
+        _sheet(wb.create_sheet("Peer feedback"), phead, prows)
 
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
-    name = re.sub(r"[^\w .-]", "", f"Appraisal {cycle.year} - all staff.xlsx")
+    name = re.sub(r"[^\w .-]", "", "Probation appraisals.xlsx" if prob else f"Appraisal {cycle.year} - all staff.xlsx")
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

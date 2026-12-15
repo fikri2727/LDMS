@@ -22,18 +22,22 @@ function fail(e: unknown): ActionResult {
   return { error: "Something went wrong. Check your connection and try again." };
 }
 
-export async function saveAppraisal(no: string, data: AppraisalData): Promise<ActionResult> {
+/** Yearly and probation appraisals share the same endpoints. */
+const formUrl = (no: string, probation: boolean, step = "") =>
+  `/api/appraisal/form/${encodeURIComponent(no)}${step}${probation ? "?kind=probation" : ""}`;
+
+export async function saveAppraisal(no: string, data: AppraisalData, probation = false): Promise<ActionResult> {
   try {
-    await api.put(`/api/appraisal/form/${encodeURIComponent(no)}`, { data });
+    await api.put(formUrl(no, probation), { data });
     return { ok: true };
   } catch (e) {
     return fail(e);
   }
 }
 
-export async function appraisalStep(no: string, action: string, note: string, data: AppraisalData | null): Promise<ActionResult> {
+export async function appraisalStep(no: string, action: string, note: string, data: AppraisalData | null, probation = false): Promise<ActionResult> {
   try {
-    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/action`, { action, note, data });
+    await api.post(formUrl(no, probation, "/action"), { action, note, data });
     revalidatePath("/appraisal");
     return { ok: true };
   } catch (e) {
@@ -41,9 +45,9 @@ export async function appraisalStep(no: string, action: string, note: string, da
   }
 }
 
-export async function reopenAppraisal(no: string, note: string): Promise<ActionResult> {
+export async function reopenAppraisal(no: string, note: string, probation = false): Promise<ActionResult> {
   try {
-    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/reopen`, { note });
+    await api.post(formUrl(no, probation, "/reopen"), { note });
     revalidatePath("/appraisal");
     return { ok: true };
   } catch (e) {
@@ -51,9 +55,9 @@ export async function reopenAppraisal(no: string, note: string): Promise<ActionR
   }
 }
 
-export async function resetAppraisal(no: string, note: string): Promise<ActionResult> {
+export async function resetAppraisal(no: string, note: string, probation = false): Promise<ActionResult> {
   try {
-    await api.post(`/api/appraisal/form/${encodeURIComponent(no)}/reset`, { note });
+    await api.post(formUrl(no, probation, "/reset"), { note });
     revalidatePath("/appraisal");
     revalidatePath("/appraisal/admin");
     return { ok: true };

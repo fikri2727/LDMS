@@ -9,6 +9,7 @@ import {
   GOAL_LABELS,
   PEER_QS,
   STATUS_LABEL,
+  appraisalHref,
   computeScore,
   fmt,
   fmtDate,
@@ -64,10 +65,18 @@ function Table({ head, rows }: { head: string[]; rows: (string | null | undefine
 }
 
 /** The individual report, in the layout of the prototype's PDF. Printed or saved as PDF from the browser. */
-export default async function ReportPage({ params }: { params: Promise<{ no: string }> }) {
+export default async function ReportPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ no: string }>;
+  searchParams: Promise<{ kind?: string }>;
+}) {
   const { no } = await params;
-  const m = await api.get<FormModel>(`/api/appraisal/form/${encodeURIComponent(no)}`, undefined, { on403: "/appraisal" });
-  if (!m.canReport) redirect(`/appraisal/${no}`);
+  const prob = (await searchParams).kind === "probation";
+  const kind = prob ? "probation" : "yearly";
+  const m = await api.get<FormModel>(`/api/appraisal/form/${encodeURIComponent(no)}`, { kind }, { on403: "/appraisal" });
+  if (!m.canReport) redirect(appraisalHref(no, prob));
   const year = m.cycle.year;
   const d = m.data;
   const fin = scoreOf(d);
@@ -89,7 +98,7 @@ export default async function ReportPage({ params }: { params: Promise<{ no: str
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={`/appraisal/${no}`} className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
+        <Link href={appraisalHref(no, prob)} className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
           <ArrowLeft size={15} /> Back to appraisal
         </Link>
         <PrintButton />
@@ -101,8 +110,9 @@ export default async function ReportPage({ params }: { params: Promise<{ no: str
           {m.emp.name}
         </h1>
         <p className="mt-1 text-sm">
-          {year} Performance &amp; Development Review
-          <br />1 Jan {year} to 31 Dec {year}
+          {prob ? "Probation" : year} Performance &amp; Development Review
+          <br />
+          {prob ? `Date joined: ${fmtDate(m.emp.joined) || "—"}` : `1 Jan ${year} to 31 Dec ${year}`}
           <br />
           Evaluated By {m.appraiser.name}
         </p>
@@ -144,8 +154,12 @@ export default async function ReportPage({ params }: { params: Promise<{ no: str
                 ["Results achieved", g.result],
                 ["Goal Category", g.cat],
                 ...(g.weighted ? [["Weight", `${Number(g.weight) || 0}%`]] : []),
-                ["Start Date", `1 Jan ${year}`],
-                ["Target Completion Date", `31 Dec ${year}`],
+                ...(prob
+                  ? []
+                  : [
+                      ["Start Date", `1 Jan ${year}`],
+                      ["Target Completion Date", `31 Dec ${year}`],
+                    ]),
               ].map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-right">{k}</dt>
@@ -192,8 +206,8 @@ export default async function ReportPage({ params }: { params: Promise<{ no: str
           ]}
         />
 
-        <H2>Peer Feedback</H2>
-        {peers.length === 0 && <p className="text-sm">No peer feedback received.</p>}
+        {!prob && <H2>Peer Feedback</H2>}
+        {!prob && peers.length === 0 && <p className="text-sm">No peer feedback received.</p>}
         {peers.map((p) => (
           <div key={p.no} className="break-inside-avoid">
             <Band>{p.name}</Band>
@@ -210,7 +224,7 @@ export default async function ReportPage({ params }: { params: Promise<{ no: str
 
         <H2>Approval</H2>
         <p className="text-sm">
-          {approved ? `Approved by ${approved.byName} on ${fmtDate(approved.at)}.` : "Not yet approved by the Head of Division."}
+          {approved ? `Approved by ${approved.byName} on ${fmtDate(approved.at)}.` : `Not yet approved by the ${prob ? "supervisor or " : ""}Head of Division.`}
           {d.dates.review && (
             <>
               <br />

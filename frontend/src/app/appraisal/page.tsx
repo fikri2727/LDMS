@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BarChart3, ClipboardCheck } from "lucide-react";
 import { api } from "@/lib/api";
-import { fmt } from "@/lib/appraisal";
+import { appraisalHref, fmt, fmtDate } from "@/lib/appraisal";
 import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
 import { SectionHead, StatusPill, type StaffRow } from "@/components/appraisal/ui";
 import { StaffTable } from "@/components/appraisal/StaffTable";
@@ -21,6 +21,7 @@ interface Home {
     | (StaffRow & { none: false; type: string });
   team: StaffRow[];
   division: StaffRow[];
+  probation: { mine: StaffRow | null; staff: StaffRow[] };
   peerRequests: { no: string; name: string; pos: string; dept: string; done: boolean }[];
   myPeers: PeerItem[];
   peerMax: number;
@@ -35,10 +36,69 @@ const NEXT_TEXT: Record<string, (m: StaffRow) => string> = {
   done: () => "Your appraisal is complete.",
 };
 
+const PROBATION_TEXT: Record<string, (m: StaffRow) => string> = {
+  none: () => "You are on probation. Start by writing your goals.",
+  draft: () => "Fill in every part of your appraisal, then send it to your supervisor to approve.",
+  appraiser: (m) =>
+    m.hodNo && m.hodNo !== m.appraiserNo
+      ? `${m.appraiserName} or ${m.hodName} will review and approve your appraisal.`
+      : `${m.appraiserName} will review and approve your appraisal.`,
+  done: () => "Your probation appraisal is complete.",
+};
+
+/** My own appraisal: where it is, who handles it, the score, and the button to open it. */
+function MyCard({ m }: { m: StaffRow }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-border bg-surface p-5">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+        <ClipboardCheck size={24} />
+      </span>
+      <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
+        <div>
+          <dt className="text-xs text-text-muted">Status</dt>
+          <dd className="mt-0.5">
+            <StatusPill status={m.status} turn={m.turn} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-text-muted">Appraiser</dt>
+          <dd className="mt-0.5 font-medium text-text-primary">{m.appraiserName}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-text-muted">Head of Division</dt>
+          <dd className="mt-0.5 font-medium text-text-primary">{m.hodName}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-text-muted">Score</dt>
+          <dd className="mt-0.5 font-medium tabular-nums text-text-primary">
+            {m.score ? `${fmt(m.score.total)} · ${m.score.label}` : "—"}
+          </dd>
+        </div>
+      </dl>
+      <div className="flex gap-2">
+        {m.canReport && (
+          <Link
+            href={appraisalHref(m.no, m.probation, true)}
+            className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
+          >
+            Report
+          </Link>
+        )}
+        <Link
+          href={appraisalHref(m.no, m.probation)}
+          className="rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
+        >
+          {m.status === "none" ? "Start my appraisal" : "Open my appraisal"}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export default async function AppraisalHome({ searchParams }: { searchParams: Promise<{ stay?: string }> }) {
   const h = await api.get<Home>("/api/appraisal/home");
   // HR admins with no appraisal work of their own (e.g. the System Administrator) go straight to HR admin.
-  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0;
+  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0 && !h.probation.mine && h.probation.staff.length === 0;
   if (h.hr && nothingHere && (await searchParams).stay !== "1") redirect("/appraisal/admin");
   const year = h.cycle?.year;
 
@@ -69,6 +129,27 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
+      {/* Probation appraisals: separate from the yearly cycle, always open */}
+      {h.probation.mine && (
+        <section>
+          <SectionHead
+            eyebrow={`My probation appraisal${h.probation.mine.joined ? ` · joined ${fmtDate(h.probation.mine.joined)}` : ""}`}
+            title={PROBATION_TEXT[h.probation.mine.status](h.probation.mine)}
+          />
+          <MyCard m={h.probation.mine} />
+        </section>
+      )}
+      {h.probation.staff.length > 0 && (
+        <section>
+          <SectionHead
+            eyebrow="Probation appraisals"
+            title={`Staff on probation (${h.probation.staff.length})`}
+            text="They fill in the form first, then you approve it or send it back. The supervisor or the Head of Division can approve; only one of you needs to."
+          />
+          <TeamTable rows={h.probation.staff} />
+        </section>
+      )}
+
       {!h.cycle ? (
         <div className="rounded-2xl border border-border bg-surface p-6">
           <h2 className="text-lg font-semibold text-text-primary">The appraisal cycle has not started yet</h2>
@@ -85,6 +166,7 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
       ) : (
         <>
           {/* My appraisal */}
+          {!(h.probation.mine && h.mine?.none) && (
           <section data-tour="appr-mine">
             {!h.mine ? (
               <SectionHead eyebrow="My appraisal" title="No appraisal for you" text="Your staff number is not in the HR Master." />
@@ -93,52 +175,11 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
             ) : (
               <>
                 <SectionHead eyebrow={`My appraisal · ${h.mine.type} ${year}`} title={NEXT_TEXT[h.mine.status](h.mine)} />
-                <div className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-2xl border border-border bg-surface p-5">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-                    <ClipboardCheck size={24} />
-                  </span>
-                  <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-                    <div>
-                      <dt className="text-xs text-text-muted">Status</dt>
-                      <dd className="mt-0.5">
-                        <StatusPill status={h.mine.status} turn={h.mine.turn} />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-text-muted">Appraiser</dt>
-                      <dd className="mt-0.5 font-medium text-text-primary">{h.mine.appraiserName}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-text-muted">Head of Division</dt>
-                      <dd className="mt-0.5 font-medium text-text-primary">{h.mine.hodName}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-text-muted">Score</dt>
-                      <dd className="mt-0.5 font-medium tabular-nums text-text-primary">
-                        {h.mine.score ? `${fmt(h.mine.score.total)} · ${h.mine.score.label}` : "—"}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="flex gap-2">
-                    {h.mine.canReport && (
-                      <Link
-                        href={`/appraisal/${h.me.no}/report`}
-                        className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
-                      >
-                        Report
-                      </Link>
-                    )}
-                    <Link
-                      href={`/appraisal/${h.me.no}`}
-                      className="rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
-                    >
-                      {h.mine.status === "none" ? "Start my appraisal" : "Open my appraisal"}
-                    </Link>
-                  </div>
-                </div>
+                <MyCard m={h.mine} />
               </>
             )}
           </section>
+          )}
 
           {/* Peer feedback I chose */}
           {h.mine && !h.mine.none && (
