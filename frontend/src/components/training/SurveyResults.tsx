@@ -1,4 +1,4 @@
-const RATING_QUESTIONS: { name: string; en: string; bm: string }[] = [
+export const RATING_QUESTIONS: { name: string; en: string; bm: string }[] = [
   { name: "courseRelevance", en: "Course Relevance and Usefulness", bm: "Kursus Berkaitan & Berguna" },
   { name: "practicalExercises", en: "Practical, Discussion & Exercises", bm: "Amali, Perbincangan & Latihan" },
   { name: "sufficientTime", en: "Sufficient Time Spent on Course Topic", bm: "Masa yang mencukupi untuk kursus" },
@@ -6,7 +6,7 @@ const RATING_QUESTIONS: { name: string; en: string; bm: string }[] = [
   { name: "courseEffectiveness", en: "Overall Effectiveness of Course", bm: "Keberkesanan Keseluruhan Kursus" },
 ];
 
-const RATING_LABELS: Record<number, string> = {
+export const RATING_LABELS: Record<number, string> = {
   1: "Poor",
   2: "Fair",
   3: "Good",

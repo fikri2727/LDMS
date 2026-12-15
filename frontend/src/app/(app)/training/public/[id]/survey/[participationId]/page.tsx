@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText } from "lucide-react";
 import { requireSession } from "@/lib/guard";
 import { canEvaluateOnBehalf, canManageTraining } from "@/lib/rbac";
 import { api } from "@/lib/api";
@@ -44,7 +44,15 @@ export default async function SurveyPage({
         >
           <ArrowLeft size={15} /> {backLabel}
         </Link>
-        <h2 className="text-xl font-semibold text-text-primary mb-1">Post-Training Survey</h2>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold text-text-primary">Post-Training Survey</h2>
+          <Link
+            href={`/print/survey/${trainingId}/${participation.id}`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
+          >
+            <FileText size={15} /> PDF report
+          </Link>
+        </div>
         <p className="text-sm text-text-secondary mb-6">
           {participation.training.title}
           {!isOwner && ` — ${participation.user.staffName} (${participation.user.staffNo})`}
