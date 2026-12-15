@@ -805,3 +805,26 @@ class AppraisalPeer(Base):
     answers: Mapped[dict | None] = mapped_column(JSON)
     submitted_at: Mapped[datetime | None] = mapped_column("submittedAt", DateTime)
     created_at: Mapped[datetime] = created_at_col()
+
+
+# ---------- Exit Interview ----------
+
+
+class ExitInterview(Base):
+    """One exit interview: HR starts it, the leaving staff member fills it in, HR adds private notes."""
+
+    __tablename__ = "ExitInterview"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column("userId", ForeignKey("User.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(Text, default="draft")  # draft / submitted
+    header: Mapped[dict] = mapped_column(JSON)
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    hr_notes: Mapped[str | None] = mapped_column("hrNotes", Text)
+    started_by_id: Mapped[int | None] = mapped_column("startedById", ForeignKey("User.id", ondelete="SET NULL"))
+    submitted_at: Mapped[datetime | None] = mapped_column("submittedAt", DateTime)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    started_by: Mapped[User | None] = relationship(foreign_keys=[started_by_id])

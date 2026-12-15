@@ -1,4 +1,5 @@
 import { requireSession } from "@/lib/guard";
+import { api } from "@/lib/api";
 import { canManageMaster, canManageOjt, canManageStaff, canManageTraining, canSubmitTna } from "@/lib/rbac";
 import { PortalHome, type PortalApp, type PortalTask } from "@/components/portal/PortalHome";
 
@@ -13,6 +14,10 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
   const session = await requireSession();
   const master = canManageMaster(session);
   const admin = canManageTraining(session);
+  // Exit Interview card: HR, the leaving staff member HR started one for, or a HOD with submitted ones.
+  const exit = await api
+    .get<{ show: boolean; hr: boolean; pendingId: number | null; team: number }>("/api/exit/home")
+    .catch(() => ({ show: false, hr: false, pendingId: null, team: 0 }));
 
   const apps: PortalApp[] = [
     {
@@ -38,6 +43,21 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
           },
         ]
       : []),
+    ...(exit.show
+      ? [
+          {
+            key: "exit" as const,
+            href: "/exit",
+            title: "Exit Interview",
+            text: exit.pendingId
+              ? "HR has started your exit interview. Please fill it in and submit."
+              : exit.hr
+                ? "Start and review exit interviews for staff who are leaving."
+                : "Exit interviews of staff in your department.",
+            badge: exit.pendingId ? "To do" : exit.hr ? "HR only" : undefined,
+          },
+        ]
+      : []),
   ];
 
   const L = "LDMS";
@@ -56,6 +76,8 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
     { href: "/appraisal", title: "My appraisal", app: "Appraisal" },
     ...(master ? [{ href: "/appraisal/admin", title: "All staff appraisals (HR admin)", app: "Appraisal" }] : []),
     ...(master ? [{ href: "/master", title: "Upload HR employee report", app: "HR Master" }] : []),
+    ...(exit.pendingId ? [{ href: `/exit/${exit.pendingId}`, title: "Fill in my exit interview", app: "Exit Interview" }] : []),
+    ...(exit.hr ? [{ href: "/exit/admin", title: "Exit interviews (HR admin)", app: "Exit Interview" }] : []),
   ];
 
   return (

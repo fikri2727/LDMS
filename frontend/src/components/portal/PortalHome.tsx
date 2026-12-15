@@ -3,13 +3,13 @@
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, ClipboardCheck, Database, GraduationCap, Search, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronDown, ClipboardCheck, Database, DoorOpen, GraduationCap, Search, type LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/components/LogoutButton";
 import { AutoTour } from "@/components/tutorial/AutoTour";
 import { HOME_TOUR } from "@/components/tutorial/steps";
 
 export interface PortalApp {
-  key: "master" | "ldms" | "appraisal";
+  key: "master" | "ldms" | "appraisal" | "exit";
   href: string;
   title: string;
   text: string;
@@ -21,7 +21,7 @@ export interface PortalTask {
   app: string;
 }
 
-const ICON: Record<PortalApp["key"], LucideIcon> = { master: Database, ldms: GraduationCap, appraisal: ClipboardCheck };
+const ICON: Record<PortalApp["key"], LucideIcon> = { master: Database, ldms: GraduationCap, appraisal: ClipboardCheck, exit: DoorOpen };
 
 /** Card backgrounds (a photo can replace these later). */
 /** Cards with a photo (no big faint icon on top of those). */
@@ -31,6 +31,7 @@ const ART: Record<PortalApp["key"], string> = {
   ldms: "url(/portal/ldms-training.webp), linear-gradient(135deg, #0a2d5e 0%, #1b75bc 100%)",
   appraisal: "url(/portal/appraisal-office.webp), linear-gradient(135deg, #064e3b 0%, #1d8e72 100%)",
   master: "url(/portal/hr-master.png), linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)",
+  exit: "linear-gradient(135deg, #7c2d12 0%, #c2410c 55%, #f59e0b 100%)",
 };
 
 function initials(name: string) {
