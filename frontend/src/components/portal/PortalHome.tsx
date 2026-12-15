@@ -25,13 +25,13 @@ const ICON: Record<PortalApp["key"], LucideIcon> = { master: Database, ldms: Gra
 
 /** Card backgrounds (a photo can replace these later). */
 /** Cards with a photo (no big faint icon on top of those). */
-const PHOTO = new Set<PortalApp["key"]>(["ldms", "appraisal", "master"]);
+const PHOTO = new Set<PortalApp["key"]>(["ldms", "appraisal", "master", "exit"]);
 
 const ART: Record<PortalApp["key"], string> = {
   ldms: "url(/portal/ldms-training.webp), linear-gradient(135deg, #0a2d5e 0%, #1b75bc 100%)",
   appraisal: "url(/portal/appraisal-office.webp), linear-gradient(135deg, #064e3b 0%, #1d8e72 100%)",
   master: "url(/portal/hr-master.png), linear-gradient(135deg, #1e1b4b 0%, #4338ca 100%)",
-  exit: "linear-gradient(135deg, #7c2d12 0%, #c2410c 55%, #f59e0b 100%)",
+  exit: "url(/portal/exit-interview.webp), linear-gradient(135deg, #7c2d12 0%, #c2410c 55%, #f59e0b 100%)",
 };
 
 function initials(name: string) {
@@ -214,7 +214,7 @@ export function PortalHome({
                   <div
                     aria-hidden
                     className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-105"
-                    style={{ backgroundImage: ART[a.key], backgroundSize: "cover", backgroundPosition: a.key === "ldms" ? "center 22%" : a.key === "appraisal" ? "center 62%" : "center" }}
+                    style={{ backgroundImage: ART[a.key], backgroundSize: "cover", backgroundPosition: a.key === "ldms" ? "center 22%" : a.key === "appraisal" ? "center 62%" : a.key === "exit" ? "center 35%" : "center" }}
                   />
                   {!PHOTO.has(a.key) && <Icon aria-hidden size={180} strokeWidth={1} className="absolute -right-6 -top-6 text-white/10 transition-transform duration-700 group-hover:-rotate-6" />}
                   <div
