@@ -63,10 +63,12 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
   const L = "LDMS";
   const tasks: PortalTask[] = [
     { href: "/training", title: admin ? "Training records" : "My training record", app: L },
-    { href: "/training/ojt", title: "OJT training", app: L },
+    { href: "/training/ojt", title: admin ? "OJT training" : "On-the-Job Training (OJT)", app: L },
     { href: "/elearning/learner", title: "E-Learning: my courses", app: L },
     { href: "/requisition", title: "Staff training requisition", app: L },
-    ...(admin || session.isSupervisor ? [{ href: "/training/pme", title: "PME evaluation", app: L }] : []),
+    ...(admin || session.isSupervisor
+      ? [{ href: "/training/pme", title: admin ? "PME evaluation" : "Evaluate my staff after training (PME)", app: L }]
+      : []),
     ...(admin ? [{ href: "/training/pending-evaluations", title: "Pending evaluations", app: L }] : []),
     ...(admin ? [{ href: "/training/public/new", title: "Add Public / Inhouse training", app: L }] : []),
     ...(canManageOjt(session) ? [{ href: "/training/ojt/new", title: "Add OJT training", app: L }] : []),
