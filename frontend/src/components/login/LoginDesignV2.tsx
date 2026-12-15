@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Image from "next/image";
-import { User, Lock, ArrowRight, Mail, MessageCircle, X, Sparkles } from "lucide-react";
+import { User, Lock, ArrowRight, Mail, MessageCircle, X, Sparkles, Copy, Check } from "lucide-react";
 import { login, type LoginState } from "@/app/login/actions";
 
 const initialState: LoginState = {};
@@ -12,12 +12,33 @@ const inputClass =
   "placeholder:text-[#9fb0c6] transition-colors focus:border-[#1b75bc] focus:bg-white focus:outline-none " +
   "focus:ring-2 focus:ring-[#1b75bc]/35";
 
+const FIRST_PASSWORD = "P@ss1234";
+
+/** Copy text; also works on plain-http company servers, where navigator.clipboard isn't available. */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    return ok;
+  }
+}
+
 const labelClass = "mb-1 block text-[10px] font-semibold uppercase tracking-wide text-gray-400";
 
 /** Option 2 — split-screen layout with an illustration; form styled like the classic TAMCO card. */
 export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: string } = {}) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showHelp, setShowHelp] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   return (
     <div
@@ -119,8 +140,21 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
                 <b className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0a2d5e] text-[10px] text-white">2</b>
                 <span>
                   <b className="text-gray-700">Password:</b> the first-time password{" "}
-                  <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#0a2d5e] ring-1 ring-[#cfe3f5]">P@ss1234</span>{" "}
-                  (capital P, then @).
+                  <button
+                    type="button"
+                    title="Click to copy"
+                    onClick={async () => {
+                      if (await copyText(FIRST_PASSWORD)) {
+                        setCopied(true);
+                        setTimeout(() => setCopied(false), 2000);
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 align-middle font-mono font-semibold ring-1 transition-colors ${copied ? "bg-emerald-50 text-emerald-700 ring-emerald-300" : "bg-white text-[#0a2d5e] ring-[#cfe3f5] hover:bg-[#e6f1fb] hover:ring-[#1b75bc]"}`}
+                  >
+                    {FIRST_PASSWORD}
+                    {copied ? <Check size={12} /> : <Copy size={12} className="text-[#1b75bc]" />}
+                  </button>{" "}
+                  {copied ? <span className="font-semibold text-emerald-700">Copied! Paste it in Password.</span> : "(click to copy)."}
                 </span>
               </li>
               <li className="flex gap-2">
