@@ -12,7 +12,6 @@ from app.config import get_settings
 from app.deps import DB, CurrentUser
 from app.models import StaffStatus, User
 from app.rbac import permissions_for
-from app.routers.exit_interview import apply_due_resignations
 from app.schemas import ChangePasswordIn, LoginIn, SessionOut
 from app.security import (
     COOKIE_NAME,
@@ -59,8 +58,6 @@ def login(body: LoginIn, response: Response, db: DB):
         raise HTTPException(400, "Please enter your staff number and password.")
 
     user = db.scalar(select(User).options(joinedload(User.department)).where(User.staff_no == staff_no))
-    if user is not None and apply_due_resignations(db, user.id):
-        db.refresh(user)  # their last working day has passed: now Resigned
     if user is None or user.status == StaffStatus.RESIGN or not verify_password(body.password, user.password):
         raise HTTPException(401, "Invalid staff number or password.")
 

@@ -91,7 +91,7 @@ export function ExitForm({ model }: { model: ExitModel }) {
   const done = required.filter(Boolean).length;
   const ready = done === required.length;
 
-  function act(fn: () => Promise<{ ok?: boolean; error?: string }>, okText: string, after?: () => void) {
+  function act(fn: () => Promise<{ ok?: boolean; error?: string }>, okText: string, after?: () => void, refresh = true) {
     setMsg({});
     start(async () => {
       const r = await fn();
@@ -100,14 +100,25 @@ export function ExitForm({ model }: { model: ExitModel }) {
         setMsg({ ok: okText });
         setDirty(false);
         after?.();
-        router.refresh();
+        if (refresh) router.refresh();
       }
     });
   }
 
   async function submit() {
-    if (!(await confirm("Submit your exit interview? After submitting you can't change it (HR can reopen it if needed).", { confirmLabel: "Submit" }))) return;
-    act(() => submitExit(model.id, a, agree), "Submitted. Thank you for your feedback.");
+    const own = model.access === "owner";
+    const text = own
+      ? "Submit your exit interview? After submitting you can't change it, and your portal account is closed (you are marked Resigned)."
+      : `Submit ${h.name}'s exit interview? ${h.name} is then marked Resigned in LDMS and the HR Master.`;
+    if (!(await confirm(text, { confirmLabel: "Submit" }))) return;
+    if (own) {
+      // They are now Resigned, so their session ends: thank them, then go to the sign-in page.
+      act(() => submitExit(model.id, a, agree), "Submitted. Thank you for your time with TAMCO. All the best!", () => {
+        setTimeout(() => window.location.assign("/login"), 4000);
+      }, false);
+    } else {
+      act(() => submitExit(model.id, a, agree), "Submitted.");
+    }
   }
 
   const backHref = model.access === "owner" && !hr ? "/home" : hr ? "/exit/admin" : "/exit";
@@ -350,28 +361,16 @@ export function ExitForm({ model }: { model: ExitModel }) {
         </section>
       ) : null}
 
-      {/* Automatic resignation after the last working day */}
+      {/* Submitting marks the person Resigned (LDMS + HR Master); HR's Reopen undoes it */}
       {(hr || model.access === "owner") && (
-        <p
-          className={`rounded-lg px-4 py-2.5 text-sm print:hidden ${
-            model.resign.applied
-              ? "bg-gray-100 text-text-secondary"
-              : hr && !model.resign.endDate
-                ? "border border-amber-300 bg-amber-50 text-amber-900"
-                : "bg-sky-50 text-sky-900"
-          }`}
-        >
+        <p className={`rounded-lg px-4 py-2.5 text-sm print:hidden ${model.resign.applied ? "bg-gray-100 text-text-secondary" : "bg-sky-50 text-sky-900"}`}>
           {model.resign.applied
-            ? `Marked Resigned in LDMS and the HR Master on ${model.resign.applied} (last working day ${fmtDate(model.resign.endDate)}).`
+            ? `${h.name} was marked Resigned in LDMS and the HR Master on ${model.resign.applied}${model.resign.endDate ? ` (resign date ${fmtDate(model.resign.endDate)})` : ""}. Reopening this interview makes them active again.`
             : model.resign.admin && hr
-              ? "This is an Admin account, so it is not marked Resigned automatically. Do it by hand if needed."
-              : !model.resign.endDate
-                ? hr
-                  ? "Set the End Date above so this person is marked Resigned automatically after their last working day."
-                  : "Your LDMS account closes after your last working day."
-                : hr
-                  ? `Once submitted, ${h.name} is marked Resigned in LDMS and the HR Master automatically after their last working day (${fmtDate(model.resign.endDate)}).`
-                  : `Your portal account closes automatically after your last working day (${fmtDate(model.resign.endDate)}).`}
+              ? "This is an Admin account, so submitting does not mark it Resigned. Do it by hand if needed."
+              : hr
+                ? `When this is submitted, ${h.name} is marked Resigned in LDMS and the HR Master straight away${model.resign.endDate ? `, with resign date ${fmtDate(model.resign.endDate)}` : " (resign date today, as the End Date is empty)"}.`
+                : "When you submit, your portal account is closed (you are marked Resigned)."}
         </p>
       )}
 

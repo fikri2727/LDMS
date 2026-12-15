@@ -71,10 +71,11 @@ def test_exit_interview_flow(table, admin_client, client, db, admin):
     r = client.post(f"/api/exit/{iid}/submit", json={"answers": FULL, "confirm": True})
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "submitted"
-    assert client.post(f"/api/exit/{iid}/save", json={"answers": FULL}).status_code == 400  # locked
+    assert client.get("/api/exit/home").status_code == 401  # now Resigned: signed out
 
     # HOD reads it (no HR notes); someone else can't
     login_as(client, admin)
+    assert client.post(f"/api/exit/{iid}/save", json={"answers": FULL}).status_code == 400  # locked
     assert client.post(f"/api/exit/{iid}/notes", json={"notes": "Counter-offer declined"}).json()["hrNotes"]
     login_as(client, hod)
     d = client.get(f"/api/exit/{iid}").json()
@@ -102,37 +103,34 @@ def test_duration_bands():
     assert duration_of("", "2026-06-01") == ""
 
 
-def test_resigned_after_last_day(table, client, db, admin):
+
+def test_submit_resigns_and_reopen_restores(table, client, db, admin):
     from app.models import EmployeeMaster, ExitInterview
 
     leaver, _, _ = _people(db)
-    login_as(client, admin)
-    iid = client.post("/api/exit/admin/start", json={"staffNo": leaver.staff_no, "endDate": "2099-01-31"}).json()["id"]
-    login_as(client, leaver)
-    assert client.post(f"/api/exit/{iid}/submit", json={"answers": FULL, "confirm": True}).status_code == 200
-
-    # last day still ahead: nothing happens
-    login_as(client, admin)
-    client.get("/api/exit/home")
-    db.refresh(leaver)
-    assert leaver.status == StaffStatus.ACTIVE
-
-    # last day passed: Resigned in LDMS (and the HR Master row, if there is one), once
-    x = db.get(ExitInterview, iid)
-    x.header = {**x.header, "endDate": "2020-01-31"}
-    db.flush()
-    client.get("/api/exit/home")
-    db.refresh(leaver)
-    assert leaver.status == StaffStatus.RESIGN and leaver.date_resign.date().isoformat() == "2020-01-31"
     m = db.get(EmployeeMaster, leaver.staff_no)
-    if m is not None:
-        assert m.status == "Resigned"
-    db.refresh(x)
-    assert x.header.get("resignApplied")
+    before = m.status if m else None
+    login_as(client, admin)
+    iid = client.post("/api/exit/admin/start", json={"staffNo": leaver.staff_no, "endDate": "2026-12-31"}).json()["id"]
+    login_as(client, leaver)
+    r = client.post(f"/api/exit/{iid}/submit", json={"answers": FULL, "confirm": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["resign"]["applied"]
 
-    # re-activated by HR later: not resigned again
-    leaver.status = StaffStatus.ACTIVE
-    db.flush()
-    client.get("/api/exit/home")
+    # Resigned straight away, dated the last working day; they can't use the portal any more
     db.refresh(leaver)
-    assert leaver.status == StaffStatus.ACTIVE
+    assert leaver.status == StaffStatus.RESIGN and leaver.date_resign.date().isoformat() == "2026-12-31"
+    if m is not None:
+        db.refresh(m)
+        assert m.status == "Resigned"
+    assert client.get("/api/exit/home").status_code == 401
+
+    # HR reopens: active again, HR Master back as it was
+    login_as(client, admin)
+    assert client.post(f"/api/exit/{iid}/reopen").json()["status"] == "draft"
+    db.refresh(leaver)
+    assert leaver.status == StaffStatus.ACTIVE and leaver.date_resign is None
+    if m is not None:
+        db.refresh(m)
+        assert m.status == before
+    assert not db.get(ExitInterview, iid).header.get("resignApplied")
