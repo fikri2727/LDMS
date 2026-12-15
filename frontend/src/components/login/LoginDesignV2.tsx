@@ -20,9 +20,12 @@ export function LoginDesignV2({ staffNo, next }: { staffNo?: string; next?: stri
   const [showHelp, setShowHelp] = useState(false);
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-[#f3f5f9] p-4 sm:p-6">
-      {/* One simple card in the middle of the page */}
-      <div className="w-full max-w-md rounded-2xl border border-[#e3e8f0] bg-white shadow-[0_24px_70px_-28px_rgba(31,41,55,0.28)]">
+    <div
+      className="flex min-h-screen w-full items-center justify-center bg-[#0a2d5e] bg-cover bg-center p-4 sm:p-6"
+      style={{ backgroundImage: "url(/portal/hero.webp)" }}
+    >
+      {/* One simple card in the middle, over the watercolour picture (same as the home banner) */}
+      <div className="w-full max-w-md rounded-2xl border border-white/60 bg-white/95 shadow-[0_30px_80px_-20px_rgba(6,26,58,0.55)] backdrop-blur-sm">
         <div className="flex w-full flex-col justify-center px-8 py-10 sm:px-10">
           <div className="mb-6 text-center">
             <Image
