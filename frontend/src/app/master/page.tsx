@@ -23,7 +23,7 @@ export default async function EmployeeMasterPage() {
       <p className="text-sm text-text-secondary mt-1 mb-1 max-w-2xl">
         HR&apos;s employee list, shared by LDMS and Appraisal. Upload the latest employee report from the HR system:
         new joiners are added to LDMS, resigned staff become Resigned, and changed details (name, department,
-        supervisor, email...) are copied to LDMS. Edit Staff in LDMS never changes the master.
+        supervisor, email...) are copied to LDMS. To fix one person now, use the pencil on their row (LDMS follows). Edit Staff in LDMS never changes the master.
       </p>
       <p className="text-xs text-text-muted mb-6">
         {last

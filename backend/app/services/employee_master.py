@@ -465,7 +465,7 @@ def plan_summary(plan: Plan) -> dict:
     }
 
 
-def apply_plan(db: Session, plan: Plan, uploader: User, file_name: str | None) -> dict:
+def apply_plan(db: Session, plan: Plan, uploader: User, file_name: str | None, note: dict | None = None) -> dict:
     summary = plan_summary(plan)
 
     # 1. The master itself: insert or update every row in the file (rows not in the file are kept).
@@ -537,7 +537,7 @@ def apply_plan(db: Session, plan: Plan, uploader: User, file_name: str | None) -
         "updatedStaff": len(summary["updates"]),
         "newStaffCount": len(summary["newStaff"]),
         "resignedCount": len(summary["resign"]),
-    }
+    } | (note or {})
     db.add(
         EmployeeMasterImport(
             file_name=file_name, uploaded_by_id=uploader.id, summary=stored
@@ -545,3 +545,101 @@ def apply_plan(db: Session, plan: Plan, uploader: User, file_name: str | None) -
     )
     db.commit()
     return summary
+
+
+# ---------- HR edits one employee on the HR Master page ----------
+
+MANUAL_EDIT = "Manual edit: "  # EmployeeMasterImport.file_name prefix for these (kept apart from uploads)
+STATUSES = ("Confirmed", "Probation", "Resigned")
+EDIT_LABELS = {
+    "full_name": "Full Name", "gender": "Gender", "nationality": "Nationality", "department": "Department",
+    "branch": "Branch", "category": "Category", "employment_type": "Employee Status", "status": "Status",
+    "job_position": "Job Position", "job_grade": "Job Grade", "section": "Section",
+    "supervisor_no": "Supervisor", "work_email": "Work Email", "date_joined": "Date Joined",
+    "date_resigned": "Date Resigned", "in_appraisal": "In Appraisal",
+}
+
+
+def master_row_out(m: EmployeeMaster) -> dict:
+    d = _master_dict(m)
+    for k in ("date_joined", "date_resigned"):
+        d[k] = d[k].strftime("%Y-%m-%d") if d[k] else ""
+    return d
+
+
+def _clean_edit(db: Session, no: str, key: str, v) -> object:
+    """HR's typed value -> what the master stores (same cleaning as the upload)."""
+    if key == "in_appraisal":
+        return bool(v)
+    if key in ("date_joined", "date_resigned"):
+        s = _squash(v)
+        if not s:
+            return None
+        try:
+            return datetime.fromisoformat(s[:10])
+        except ValueError:
+            raise bad(f"{EDIT_LABELS[key]}: not a valid date.")
+    s = _squash(v)
+    if key == "full_name":
+        if not s:
+            raise bad("Full Name can't be blank.")
+        return s.upper()
+    if key == "gender":
+        g = s.upper()[:1]
+        return g if g in ("M", "F") else None
+    if key == "status":
+        if s not in STATUSES:
+            raise bad("Status must be Confirmed, Probation or Resigned.")
+        return s
+    if key == "department":
+        return department_name(s)
+    if key in ("branch", "job_position", "job_grade", "section"):
+        return s.upper() or None
+    if key == "supervisor_no":
+        if not s:
+            return None
+        sup = normalize_employee_no(s)
+        if sup == no:
+            raise bad("A staff member can't be their own supervisor.")
+        if db.get(EmployeeMaster, sup) is None:
+            raise bad(f"Supervisor {sup} is not in the HR Master.")
+        return sup
+    if key == "work_email":
+        if s and not EMAIL_RE.match(s):
+            raise bad(f'"{s}" is not a valid email address.')
+        return s.lower() or None
+    return s or None
+
+
+def edit_master_row(db: Session, no: str, values: dict, editor: User) -> dict:
+    """Change one employee in the master and copy the change to LDMS, exactly as an upload of that one row
+    would. Logged (who, when, old -> new). The next report upload still wins for these fields."""
+    m = db.get(EmployeeMaster, no)
+    if m is None:
+        raise bad("Employee not found in the HR Master.")
+    row = _master_dict(m)
+    for key in EDIT_LABELS:
+        if key in values:
+            row[key] = _clean_edit(db, no, key, values[key])
+    if row["status"] == RESIGNED and row["date_resigned"] is None:
+        row["date_resigned"] = now_utc().replace(hour=0, minute=0, second=0, microsecond=0)
+    if row["status"] != RESIGNED:
+        row["date_resigned"] = None
+    old = _master_dict(m)
+    changed = {k: [_fmt(old[k]), _fmt(row[k])] for k in EDIT_LABELS if old[k] != row[k]}
+    if not changed:
+        return {"changed": {}, "ldms": [], "warnings": []}
+    plan = build_plan(db, [row], editor)
+    summary = apply_plan(db, plan, editor, MANUAL_EDIT + no, note={"manualEdit": {"employeeNo": no, "changed": changed}})
+    ldms = [c for u in summary["updates"] for c in u["changes"]]
+    return {"changed": changed, "ldms": ldms, "warnings": summary["warnings"], "newInLdms": bool(summary["newStaff"])}
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "Yes" if v else "No"
+    if isinstance(v, datetime):
+        return v.strftime("%Y-%m-%d")
+    return str(v)

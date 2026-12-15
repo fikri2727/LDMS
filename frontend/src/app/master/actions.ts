@@ -52,3 +52,64 @@ export async function applyEmployeeMaster(formData: FormData): Promise<{ result?
   revalidatePath("/staff");
   return { result };
 }
+
+export interface MasterEditRow {
+  employee_no: string;
+  full_name: string;
+  gender: string | null;
+  nationality: string | null;
+  department: string | null;
+  branch: string | null;
+  category: string | null;
+  employment_type: string | null;
+  status: string | null;
+  job_position: string | null;
+  job_grade: string | null;
+  section: string | null;
+  supervisor_no: string | null;
+  work_email: string | null;
+  date_joined: string;
+  date_resigned: string;
+  in_appraisal: boolean;
+}
+
+export interface MasterEditForm {
+  row: MasterEditRow;
+  labels: Record<string, string>;
+  statuses: string[];
+  departments: string[];
+  branches: string[];
+  categories: string[];
+  employmentTypes: string[];
+  supervisors: { no: string; name: string }[];
+  history: { at: string; by: string | null; changed: Record<string, [string, string]> }[];
+}
+
+export interface MasterEditResult {
+  error?: string;
+  changed?: Record<string, [string, string]>;
+  ldms?: MasterChange[];
+  warnings?: string[];
+  newInLdms?: boolean;
+}
+
+/** HR Master: one employee for the Edit dialog. */
+export async function loadMasterEdit(no: string): Promise<{ error?: string; form?: MasterEditForm }> {
+  try {
+    return { form: await api.get<MasterEditForm>(`/api/employee-master/edit/${encodeURIComponent(no)}`) };
+  } catch (e) {
+    return { error: e instanceof ApiError ? e.message : "Could not load this employee." };
+  }
+}
+
+/** HR Master: save one employee; LDMS follows, like an upload of that one row. */
+export async function saveMasterEdit(no: string, values: Partial<MasterEditRow>): Promise<MasterEditResult> {
+  try {
+    const r = await api.post<MasterEditResult>(`/api/employee-master/edit/${encodeURIComponent(no)}`, { values });
+    revalidatePath("/master");
+    revalidatePath("/staff");
+    return r;
+  } catch (e) {
+    return { error: e instanceof ApiError ? e.message : "Something went wrong. Try again." };
+  }
+}

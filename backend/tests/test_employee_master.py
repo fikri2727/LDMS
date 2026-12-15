@@ -35,6 +35,10 @@ def master_tables(db):
     conn = db.connection()
     EmployeeMaster.__table__.create(conn, checkfirst=True)
     EmployeeMasterImport.__table__.create(conn, checkfirst=True)
+    # Live now has a real master: start each test from an empty one (rolled back afterwards).
+    db.query(EmployeeMasterImport).delete()
+    db.query(EmployeeMaster).delete()
+    db.flush()
 
 
 def xlsx(rows: list[dict]) -> bytes:
@@ -289,3 +293,32 @@ def test_correct_supervisor_department_gender(admin_client, db):
     db.expire_all()
     assert a.department_id == third.id and a.hod_id == third.hod_user_id
     assert a.supervisor_id == b.id and a.gender == old_gender
+
+
+def test_hr_edits_one_employee(admin_client, db):
+    a, b = pick_staff(db, 2)
+    assert upload(admin_client, "apply", xlsx([row_for(a), row_for(b)])).status_code == 200
+
+    f = admin_client.get(f"/api/employee-master/edit/{a.staff_no}").json()
+    assert f["row"]["employee_no"] == a.staff_no and "Resigned" in f["statuses"]
+
+    r = admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {
+        "full_name": " new   name ", "job_position": "senior executive", "supervisor_no": b.staff_no,
+        "status": "Resigned", "date_resigned": "2026-12-31", "in_appraisal": False}})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["changed"]["job_position"] == ["EXECUTIVE", "SENIOR EXECUTIVE"]
+    m = db.get(EmployeeMaster, a.staff_no)
+    assert m.full_name == "NEW NAME" and m.status == "Resigned" and not m.in_appraisal
+    db.refresh(a)
+    assert a.staff_name == "NEW NAME" and a.status == StaffStatus.RESIGN and a.supervisor_id == b.id
+
+    # logged, but the page's "Last upload" still shows the real upload
+    hist = admin_client.get(f"/api/employee-master/edit/{a.staff_no}").json()["history"]
+    assert hist and hist[0]["changed"]["status"] == ["Confirmed", "Resigned"]
+    assert admin_client.get("/api/employee-master").json()["lastImport"]["fileName"] == "Master Data.xlsx"
+
+    # bad values are refused; nothing changed is a no-op
+    assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {"status": "Gone"}}).status_code == 400
+    assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {"supervisor_no": a.staff_no}}).status_code == 400
+    assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {}}).json()["changed"] == {}

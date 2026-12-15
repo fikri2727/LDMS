@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Pencil } from "lucide-react";
+import { EmployeeMasterEdit } from "./EmployeeMasterEdit";
 
 export interface MasterRow {
   employeeNo: string;
@@ -43,6 +45,7 @@ function Badge({ on, yes, no }: { on: boolean; yes: string; no: string }) {
 export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("working");
+  const [editing, setEditing] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -98,6 +101,7 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
               <th className="px-4 py-3 font-medium">Supervisor</th>
               <th className="px-4 py-3 font-medium">LDMS</th>
               <th className="px-4 py-3 font-medium">Appraisal</th>
+              <th className="px-4 py-3 font-medium text-right">Edit</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -132,11 +136,22 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
                 <td className="px-4 py-2.5">
                   <Badge on={r.inAppraisal} yes="Yes" no="No" />
                 </td>
+                <td className="px-4 py-2.5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(r.employeeNo)}
+                    title={`Edit ${r.fullName}`}
+                    aria-label={`Edit ${r.fullName}`}
+                    className="rounded-lg p-1.5 text-gray-400 hover:bg-primary/10 hover:text-primary-dark"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-text-muted">
+                <td colSpan={10} className="px-4 py-8 text-center text-text-muted">
                   {rows.length === 0 ? "No employee master yet. Upload HR's employee report above." : "No employees match."}
                 </td>
               </tr>
@@ -144,6 +159,7 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
           </tbody>
         </table>
       </div>
+      {editing && <EmployeeMasterEdit employeeNo={editing} onClose={() => setEditing(null)} />}
       {filtered.length > 500 && (
         <p className="text-xs text-text-muted mt-2">Showing the first 500. Search to narrow the list.</p>
       )}
