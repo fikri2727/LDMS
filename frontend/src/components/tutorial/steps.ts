@@ -258,7 +258,7 @@ const TUTORIALS: { path: RegExp; steps: TutorialStep[] }[] = [
 /** The TAMCO home screen (/home), shown straight after the first sign-in. */
 export const HOME_TOUR: TutorialStep[] = [
   {
-    title: "Welcome to the TAMCO Learning & Development Portal",
+    title: "Welcome to the Learning & Development Portal",
     text: "This short tour shows you around. One sign-in opens every TAMCO application you have access to. Click Next to continue.",
   },
   {
