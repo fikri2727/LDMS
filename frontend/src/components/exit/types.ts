@@ -46,6 +46,8 @@ export interface ExitModel {
   submittedAt: Date | null;
   updatedAt: Date;
   access: "hr" | "owner" | "hod";
+  /** After the last day of a submitted interview the person is marked Resigned (LDMS + HR Master). */
+  resign: { endDate: string; applied: string; admin: boolean };
   canEdit: boolean;
   isHr: boolean;
   spec: ExitSpec;

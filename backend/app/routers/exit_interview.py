@@ -8,7 +8,7 @@ locked unless HR reopens it. HR adds private notes. The staff member's HOD can r
 """
 
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,7 +21,14 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.deps import DB, CurrentUser, require
 from app.forms import bad
-from app.models import EmployeeMaster, ExitInterview, StaffStatus, User, utcnow
+from app.models import (
+    EmployeeMaster,
+    ExitInterview,
+    RoleType,
+    StaffStatus,
+    User,
+    utcnow,
+)
 from app.rbac import can_manage_master
 
 router = APIRouter(prefix="/api/exit", tags=["exit-interview"])
@@ -219,6 +226,54 @@ def header_for(db: Session, u: User) -> dict:
     }
 
 
+MYT = timezone(timedelta(hours=8))
+
+
+def today_myt() -> date:
+    return datetime.now(MYT).date()
+
+
+def apply_due_resignations(db: Session, user_id: int | None = None) -> int:
+    """After the last working day of a SUBMITTED exit interview, mark the person Resigned in LDMS and in the
+    HR Master (dated their last day). Runs on sign-in and on the home screen, so no scheduler is needed.
+    Done once per interview ("resignApplied"), so re-activating someone later is not undone. Admin accounts
+    are left alone (HR resigns those by hand)."""
+    q = (
+        select(ExitInterview)
+        .join(User, ExitInterview.user_id == User.id)
+        .options(joinedload(ExitInterview.user))
+        .where(ExitInterview.status == "submitted", User.status == StaffStatus.ACTIVE, User.role_type != RoleType.ADMIN)
+    )
+    if user_id is not None:
+        q = q.where(ExitInterview.user_id == user_id)
+    today = today_myt().isoformat()
+    n = 0
+    for x in db.scalars(q).unique().all():
+        h = x.header or {}
+        end = h.get("endDate") or ""
+        if not end or end >= today or h.get("resignApplied"):
+            continue
+        last_day = datetime.fromisoformat(end)
+        u = x.user
+        u.status = StaffStatus.RESIGN
+        u.date_resign = last_day
+        m = db.get(EmployeeMaster, u.staff_no)
+        if m is not None:
+            m.status = "Resigned"
+            m.date_resigned = last_day
+        x.header = {**h, "resignApplied": utcnow().strftime("%Y-%m-%d %H:%M")}
+        n += 1
+    if n:
+        db.commit()
+    return n
+
+
+def resign_info(x: ExitInterview) -> dict:
+    """What the page says about the automatic resignation."""
+    h = x.header or {}
+    return {"endDate": h.get("endDate") or "", "applied": h.get("resignApplied") or "", "admin": x.user.role_type == RoleType.ADMIN}
+
+
 def get_interview(db: Session, iid: int) -> ExitInterview:
     x = db.scalar(
         select(ExitInterview)
@@ -253,6 +308,7 @@ def interview_out(x: ExitInterview, access: str) -> dict:
         "submittedAt": x.submitted_at,
         "updatedAt": x.updated_at,
         "access": access,
+        "resign": resign_info(x),
         "canEdit": x.status == "draft" and access in ("owner", "hr"),
         "isHr": access == "hr",
         "spec": form_spec(),
@@ -289,6 +345,7 @@ def row_out(x: ExitInterview) -> dict:
 @router.get("/home")
 def home(db: DB, user: CurrentUser):
     """Whether to show the Exit Interview card: HR, anyone HR started one for, or a HOD with a submitted one."""
+    apply_due_resignations(db)
     hr = can_manage_master(user)
     mine = db.scalars(
         select(ExitInterview)
@@ -391,6 +448,7 @@ def submit(iid: int, body: SubmitIn, db: DB, user: CurrentUser):
 
 @router.get("/admin/list")
 def admin_list(db: DB, _: HrUser):
+    apply_due_resignations(db)
     rows = db.scalars(select(ExitInterview).options(joinedload(ExitInterview.user))
                       .order_by(ExitInterview.created_at.desc())).all()  # fmt: skip
     open_ids = {x.user_id for x in rows if x.status == "draft"}

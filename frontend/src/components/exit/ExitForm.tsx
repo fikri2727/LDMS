@@ -350,6 +350,31 @@ export function ExitForm({ model }: { model: ExitModel }) {
         </section>
       ) : null}
 
+      {/* Automatic resignation after the last working day */}
+      {(hr || model.access === "owner") && (
+        <p
+          className={`rounded-lg px-4 py-2.5 text-sm print:hidden ${
+            model.resign.applied
+              ? "bg-gray-100 text-text-secondary"
+              : hr && !model.resign.endDate
+                ? "border border-amber-300 bg-amber-50 text-amber-900"
+                : "bg-sky-50 text-sky-900"
+          }`}
+        >
+          {model.resign.applied
+            ? `Marked Resigned in LDMS and the HR Master on ${model.resign.applied} (last working day ${fmtDate(model.resign.endDate)}).`
+            : model.resign.admin && hr
+              ? "This is an Admin account, so it is not marked Resigned automatically. Do it by hand if needed."
+              : !model.resign.endDate
+                ? hr
+                  ? "Set the End Date above so this person is marked Resigned automatically after their last working day."
+                  : "Your LDMS account closes after your last working day."
+                : hr
+                  ? `Once submitted, ${h.name} is marked Resigned in LDMS and the HR Master automatically after their last working day (${fmtDate(model.resign.endDate)}).`
+                  : `Your portal account closes automatically after your last working day (${fmtDate(model.resign.endDate)}).`}
+        </p>
+      )}
+
       {/* HR only */}
       {hr && (
         <section className="rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-4 print:border-solid">

@@ -100,3 +100,39 @@ def test_duration_bands():
     assert duration_of("2020-01-01", "2026-06-01") == "5yrs to 10yrs"
     assert duration_of("2010-01-01", "2026-06-01") == "10yrs and beyond"
     assert duration_of("", "2026-06-01") == ""
+
+
+def test_resigned_after_last_day(table, client, db, admin):
+    from app.models import EmployeeMaster, ExitInterview
+
+    leaver, _, _ = _people(db)
+    login_as(client, admin)
+    iid = client.post("/api/exit/admin/start", json={"staffNo": leaver.staff_no, "endDate": "2099-01-31"}).json()["id"]
+    login_as(client, leaver)
+    assert client.post(f"/api/exit/{iid}/submit", json={"answers": FULL, "confirm": True}).status_code == 200
+
+    # last day still ahead: nothing happens
+    login_as(client, admin)
+    client.get("/api/exit/home")
+    db.refresh(leaver)
+    assert leaver.status == StaffStatus.ACTIVE
+
+    # last day passed: Resigned in LDMS (and the HR Master row, if there is one), once
+    x = db.get(ExitInterview, iid)
+    x.header = {**x.header, "endDate": "2020-01-31"}
+    db.flush()
+    client.get("/api/exit/home")
+    db.refresh(leaver)
+    assert leaver.status == StaffStatus.RESIGN and leaver.date_resign.date().isoformat() == "2020-01-31"
+    m = db.get(EmployeeMaster, leaver.staff_no)
+    if m is not None:
+        assert m.status == "Resigned"
+    db.refresh(x)
+    assert x.header.get("resignApplied")
+
+    # re-activated by HR later: not resigned again
+    leaver.status = StaffStatus.ACTIVE
+    db.flush()
+    client.get("/api/exit/home")
+    db.refresh(leaver)
+    assert leaver.status == StaffStatus.ACTIVE
