@@ -315,3 +315,19 @@ def test_cost_and_hrdc_hidden_from_non_admin(admin_client, client, db, staff_use
     mine = [t for t in client.get("/api/training/my").json()["trainings"] if t["id"] == tid]
     assert mine and not money & mine[0].keys()
     assert all(not money & t.keys() for t in client.get("/api/training/public").json()["trainings"])
+
+
+def test_ojt_mark_absent_and_undo(admin_client, client, db, staff_user):
+    form = {"title": "absent test", "venue": "plant", "trainerType": "INTERNAL", "trainerName": "x",
+            "startDate": "2026-05-01", "endDate": "2026-05-01", "startTime": "09:00", "endTime": "12:00"}
+    oid = admin_client.post("/api/ojt", data=form).json()["id"]
+    assert admin_client.post(f"/api/ojt/{oid}/participants", data={"userId": str(staff_user.id)}).status_code == 200
+    pid = db.query(ParticipateOjt).filter_by(ojt_id=oid).one().id
+    assert admin_client.post(f"/api/ojt/{oid}/participants/{pid}/absent").status_code == 200
+    assert db.get(ParticipateOjt, pid).attendance.value == "ABSENT"
+    assert admin_client.post(f"/api/ojt/{oid}/participants/{pid}/survey", data={"q1": "x", "q2": "1", "q3": "3"}).status_code == 400
+    assert admin_client.post(f"/api/ojt/{oid}/participants/{pid}/present").status_code == 200
+    db.expire_all()
+    assert db.get(ParticipateOjt, pid).attendance.value == "PENDING"
+    login_as(client, staff_user)
+    assert client.post(f"/api/ojt/{oid}/participants/{pid}/absent").status_code == 403

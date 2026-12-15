@@ -16,7 +16,7 @@ import {
   ParticipantSearchProvider,
   ParticipantSortTh,
 } from "@/components/training/ParticipantSearch";
-import { addOjtParticipant, removeOjtParticipant } from "@/app/(app)/training/ojt/actions";
+import { addOjtParticipant, markOjtAbsent, removeOjtParticipant, undoOjtAbsent } from "@/app/(app)/training/ojt/actions";
 import type { Ojt, ParticipateOjt, StaffOption, User } from "@/lib/db-types";
 
 type ParticipantRow = ParticipateOjt & { user: User; clerk: Pick<User, "id" | "staffNo" | "staffName"> | null };
@@ -76,8 +76,16 @@ function ParticipantTable({
                   {p.user.staffName}
                   <span className="text-text-muted ml-1">({p.user.staffNo})</span>
                 </td>
-                <td className="px-4 py-3 text-text-secondary">{p.q2 ?? "—"}</td>
-                <td className="px-4 py-3 text-text-secondary">{p.q3 ?? "—"}</td>
+                {p.attendance === "ABSENT" ? (
+                  <td colSpan={2} className="px-4 py-3">
+                    <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-600">Absent</span>
+                  </td>
+                ) : (
+                  <>
+                    <td className="px-4 py-3 text-text-secondary">{p.q2 ?? "—"}</td>
+                    <td className="px-4 py-3 text-text-secondary">{p.q3 ?? "—"}</td>
+                  </>
+                )}
                 <td className="px-4 py-3 text-text-secondary">{p.clerk?.staffName ?? "Self"}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex items-center justify-end gap-2">
@@ -104,6 +112,10 @@ function ParticipantTable({
                         ojtId={ojtId}
                         participationId={p.id}
                         onRemove={removeOjtParticipant}
+                        attendance={p.attendance}
+                        canMarkAbsent={manage}
+                        onMarkAbsent={markOjtAbsent}
+                        onUndoAbsent={undoOjtAbsent}
                       />
                     )}
                   </div>

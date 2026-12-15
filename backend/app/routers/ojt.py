@@ -371,6 +371,36 @@ def remove_participant(ojt_id: int, participation_id: int, db: DB, user: Current
     return {"ok": True}
 
 
+def _managed_participant(db: DB, ojt_id: int, participation_id: int, user) -> ParticipateOjt:
+    p = db.get(ParticipateOjt, participation_id)
+    if p is None or p.ojt_id != ojt_id:
+        raise HTTPException(404, "Participant not found.")
+    if not can_manage_this_ojt(user, p.ojt.created_by_user_id):
+        raise HTTPException(403, "You do not have permission to change this participant.")
+    return p
+
+
+@router.post("/{ojt_id}/participants/{participation_id}/absent")
+def mark_absent(ojt_id: int, participation_id: int, db: DB, user: CurrentUser):
+    """Didn't attend: no evaluation is expected from them. Only while the evaluation is still pending."""
+    p = _managed_participant(db, ojt_id, participation_id, user)
+    if p.attendance == AttendanceStatus.COMPLETED:
+        raise bad("This participant has already submitted the evaluation.")
+    p.attendance = AttendanceStatus.ABSENT
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/{ojt_id}/participants/{participation_id}/present")
+def undo_absent(ojt_id: int, participation_id: int, db: DB, user: CurrentUser):
+    """Undo Absent: back to pending evaluation."""
+    p = _managed_participant(db, ojt_id, participation_id, user)
+    if p.attendance == AttendanceStatus.ABSENT:
+        p.attendance = AttendanceStatus.PENDING
+        db.commit()
+    return {"ok": True}
+
+
 @router.post("/{ojt_id}/participants/{participation_id}/survey")
 def submit_survey(ojt_id: int, participation_id: int, form: Form, db: DB, user: CurrentUser):
     """The participant evaluates their own before/after skill survey (or an admin on their behalf)."""
@@ -382,6 +412,8 @@ def submit_survey(ojt_id: int, participation_id: int, form: Form, db: DB, user: 
         raise HTTPException(403, "You do not have permission to submit this evaluation.")
     if p.attendance == AttendanceStatus.COMPLETED:
         raise bad("This evaluation has already been submitted.")
+    if on_behalf and p.attendance == AttendanceStatus.ABSENT:
+        raise bad("This participant is marked absent.")
     apply_ojt_survey_answers(db, p, form)
     if on_behalf:
         p.clerk_id = user.id  # shown as "Key In By"

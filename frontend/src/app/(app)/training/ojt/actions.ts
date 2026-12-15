@@ -84,6 +84,18 @@ export async function removeOjtParticipant(ojtId: number, participationId: numbe
   revalidatePath("/training");
 }
 
+export async function markOjtAbsent(ojtId: number, participationId: number) {
+  await api.post(`/api/ojt/${ojtId}/participants/${participationId}/absent`);
+  revalidatePath(`/training/ojt/${ojtId}`);
+  revalidatePath("/training/ojt");
+}
+
+export async function undoOjtAbsent(ojtId: number, participationId: number) {
+  await api.post(`/api/ojt/${ojtId}/participants/${participationId}/present`);
+  revalidatePath(`/training/ojt/${ojtId}`);
+  revalidatePath("/training/ojt");
+}
+
 /** The participant evaluates their own before/after skill survey. */
 export async function submitOjtSurvey(ojtId: number, participationId: number, formData: FormData) {
   await api.post(`/api/ojt/${ojtId}/participants/${participationId}/survey`, formData);
