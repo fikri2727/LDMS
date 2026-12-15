@@ -69,7 +69,7 @@ export function Sidebar({
               // Staff don't all know the short names: spell them out (admins keep OJT / PME).
               { href: "/training", label: "My Training" },
               { href: "/training/ojt", label: "On Job Training" },
-              ...(isSupervisor ? [{ href: "/training/pme", label: "Evaluate My Staff (PME)" }] : []),
+              ...(isSupervisor ? [{ href: "/training/pme", label: "Evaluate My Team (PME)" }] : []),
             ]
           : undefined,
     },
@@ -77,7 +77,7 @@ export function Sidebar({
     // top-level item (not nested under My Training) — they're two distinct
     // things to them: their own training, and evaluating their supervisees'.
     ...(!canManageTraining && !canManageOjt && isSupervisor
-      ? [{ href: "/training/pme", label: "Evaluate My Staff (PME)", icon: ClipboardCheck }]
+      ? [{ href: "/training/pme", label: "Evaluate My Team (PME)", icon: ClipboardCheck }]
       : []),
     {
       href: "/tna",

@@ -67,7 +67,7 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
     { href: "/elearning/learner", title: "E-Learning: my courses", app: L },
     { href: "/requisition", title: "Staff training requisition", app: L },
     ...(admin || session.isSupervisor
-      ? [{ href: "/training/pme", title: admin ? "PME evaluation" : "Evaluate my staff after training (PME)", app: L }]
+      ? [{ href: "/training/pme", title: admin ? "PME evaluation" : "Evaluate my team after training (PME)", app: L }]
       : []),
     ...(admin ? [{ href: "/training/pending-evaluations", title: "Pending evaluations", app: L }] : []),
     ...(admin ? [{ href: "/training/public/new", title: "Add Public / Inhouse training", app: L }] : []),
