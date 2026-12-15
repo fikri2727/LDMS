@@ -17,7 +17,7 @@ export default async function PortalHomePage({ searchParams }: { searchParams: P
   // Exit Interview card: HR, the leaving staff member HR started one for, or a HOD with submitted ones.
   const exit = await api
     .get<{ show: boolean; hr: boolean; pendingId: number | null; team: number }>("/api/exit/home")
-    .catch(() => ({ show: false, hr: false, pendingId: null, team: 0 }));
+    .catch(() => ({ show: master, hr: master, pendingId: null, team: 0 }));
 
   const apps: PortalApp[] = [
     {
