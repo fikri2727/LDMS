@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { ArrowLeft, Pencil, Eye } from "lucide-react";
+import { ArrowLeft, Download, Pencil, Eye } from "lucide-react";
 import { format } from "date-fns";
 import QRCode from "qrcode";
 import { requireSession } from "@/lib/guard";
@@ -193,14 +193,25 @@ export default async function OjtDetailPage({ params }: { params: Promise<{ id: 
           <p className="text-xs text-text-muted font-mono mb-1">{ojt.trainingCode}</p>
           <h2 className="text-xl font-semibold text-text-primary">{ojt.title}</h2>
         </div>
-        {canEdit && (
-          <Link
-            href={`/training/ojt/${ojt.id}/edit`}
-            className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
-          >
-            <Pencil size={15} /> Edit
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {manage && (
+            <Link
+              href={`/print/ojt/${ojt.id}`}
+              target="_blank"
+              className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
+            >
+              <Download size={15} /> Download report
+            </Link>
+          )}
+          {canEdit && (
+            <Link
+              href={`/training/ojt/${ojt.id}/edit`}
+              className="flex items-center gap-1.5 rounded-xl border border-border text-sm font-medium px-3 py-2 text-text-secondary hover:bg-gray-50"
+            >
+              <Pencil size={15} /> Edit
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8 text-sm">
