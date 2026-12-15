@@ -22,7 +22,7 @@ export interface MasterRow {
 type Show = "working" | "appraisal" | "resigned" | "all";
 
 const SHOW_LABELS: Record<Show, string> = {
-  working: "Working",
+  working: "Active",
   appraisal: "In Appraisal",
   resigned: "Resigned",
   all: "All",
@@ -46,6 +46,12 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("working");
   const [editing, setEditing] = useState<string | null>(null);
+
+  // Resigned staff stay in the master; they are only listed under "Resigned" (and "All").
+  const counts = useMemo<Record<Show, number>>(() => {
+    const resigned = rows.filter((r) => r.status === "Resigned").length;
+    return { working: rows.length - resigned, appraisal: rows.filter((r) => r.inAppraisal).length, resigned, all: rows.length };
+  }, [rows]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,7 +87,8 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
                 show === k ? "bg-primary-dark text-white" : "text-text-muted hover:text-text-primary"
               }`}
             >
-              {SHOW_LABELS[k]}
+              {SHOW_LABELS[k]}{" "}
+              <span className={show === k ? "text-white/80" : k === "resigned" ? "text-rose-500" : "text-text-muted"}>({counts[k]})</span>
             </button>
           ))}
         </div>
