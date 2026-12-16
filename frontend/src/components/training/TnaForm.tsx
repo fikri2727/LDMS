@@ -8,7 +8,8 @@ import {
   TNA_SKILL_LEVELS,
   TNA_TRAINING_TYPE_LABELS,
   TNA_MONTHS,
-  TNA_MAX_TASKS_PER_SECTION,
+  TNA_MAX_PER_SECTION,
+  rowsPerDepartment,
   isBlankRow,
   isGrouped,
   defaultTnaRow as emptyRow,
@@ -88,15 +89,18 @@ function SectionTable({
   members: TeamMember[];
   onChange: (rows: TnaRowState[]) => void;
 }) {
-  const max = TNA_MAX_TASKS_PER_SECTION;
+  const max = TNA_MAX_PER_SECTION;
+  const perDept = rowsPerDepartment(rows, departments, members);
+  const room = perDept.filter((d) => d.count < max);
+  const over = perDept.filter((d) => d.count > max);
 
   function updateRow(idx: number, patch: Partial<TnaRowState>) {
     onChange(rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   }
 
   function addRow() {
-    if (rows.length >= max) {
-      alert(`You can add up to ${max} tasks in a section.`);
+    if (room.length === 0) {
+      alert(`You can add up to ${max} trainings in a section${departments.length > 1 ? " for each department" : ""}.`);
       return;
     }
     const last = rows[rows.length - 1];
@@ -104,7 +108,8 @@ function SectionTable({
       alert("Please complete previous task details!");
       return;
     }
-    onChange([...rows, emptyRow()]);
+    // Departments that already have the maximum are left out of the new row.
+    onChange([...rows, { ...emptyRow(), departmentIds: room.length === departments.length ? [] : room.map((d) => d.id) }]);
   }
 
   function removeRow(idx: number) {
@@ -260,14 +265,25 @@ function SectionTable({
           </table>
         </div>
       )}
+      {!readOnly && over.length > 0 && (
+        <p className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          More than {max} trainings in this section for {over.map((d) => `${d.name} (${d.count})`).join(", ")}. Remove some
+          {departments.length > 1 ? ", or click Change to choose other departments" : ""}.
+        </p>
+      )}
       {!readOnly && (
-        <button
-          type="button"
-          onClick={addRow}
-          className="flex items-center gap-1 text-xs font-medium text-primary-dark hover:text-primary"
-        >
-          <Plus size={13} /> Add Task
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={addRow}
+            className="flex items-center gap-1 text-xs font-medium text-primary-dark hover:text-primary"
+          >
+            <Plus size={13} /> Add Task
+          </button>
+          <span className="text-xs text-text-muted">
+            Up to {max} in this section{departments.length > 1 ? " for each department" : ""}
+          </span>
+        </div>
       )}
     </div>
   );
@@ -322,6 +338,8 @@ export function TnaForm({
     setError(null);
     setSaved(false);
     if (!TNA_SECTIONS.some((s) => state[s.key].some((r) => !isBlankRow(r)))) return setError("Add at least one training need first.");
+    const tooMany = TNA_SECTIONS.find((s) => rowsPerDepartment(state[s.key], departments, members).some((d) => d.count > TNA_MAX_PER_SECTION));
+    if (tooMany) return setError(`Too many trainings in section ${tooMany.label.split(" (")[0]}. The most is ${TNA_MAX_PER_SECTION} for each department.`);
     const what = departments.length > 1 ? `all ${departments.length} departments` : departments[0]?.name;
     if (
       kind === "submit" &&

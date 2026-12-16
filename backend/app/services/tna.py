@@ -6,6 +6,7 @@
   it is for, and is saved on each of those departments. So HR always has the result per department.
 - HR opens one TNA year at a time, and can close it without opening another. Only the open year can be keyed
   in or reopened; the others are read-only.
+- A department gets at most MAX_PER_SECTION trainings in each section.
 - Submitting makes it final. HR can reopen a department with a note.
 - A department's TNA is a TeamTna row. (Tna / TnaItem are the older one-per-person records, kept as history.)
 """
@@ -23,6 +24,8 @@ from app.models import (
     User,
 )
 from app.services.util import now_utc
+
+MAX_PER_SECTION = 5  # for each department; also in frontend/src/lib/tna-options.ts
 
 
 def current_year(db: Session) -> tuple[int, bool]:

@@ -24,7 +24,13 @@ from app.models import (
 )
 from app.rbac import can_manage_tna
 from app.serialize import ser
-from app.services.tna import TnaPeople, current_year, status_of, tna_years
+from app.services.tna import (
+    MAX_PER_SECTION,
+    TnaPeople,
+    current_year,
+    status_of,
+    tna_years,
+)
 from app.services.util import now_utc
 
 router = APIRouter(prefix="/api/tna", tags=["tna"])
@@ -127,11 +133,17 @@ def _save_form(db: DB, people: TnaPeople, form, user: User) -> None:
             db.add(t)
             db.flush()
         db.execute(delete(TeamTnaItem).where(TeamTnaItem.team_tna_id == t.id))
+        per_section: dict[str, int] = {}
         for r in rows:
             names = r["staff_ids"] & here
             # With names ticked, it is only for the departments of those people.
             if (r["departments"] and d not in r["departments"]) or (r["staff_ids"] and not names):
                 continue
+            per_section[r["section"]] = per_section.get(r["section"], 0) + 1
+            if per_section[r["section"]] > MAX_PER_SECTION:
+                db.rollback()
+                raise bad(f"{name} has more than {MAX_PER_SECTION} trainings in one section. Please remove some, "
+                          "or change which departments they are for.")
             db.add(TeamTnaItem(team_tna_id=t.id, **{k: r[k] for k in SAME}, staff_ids=sorted(names)))
         t.keyed_by_id, t.updated_at = user.id, now_utc()
         if submit:

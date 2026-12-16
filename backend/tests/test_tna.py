@@ -156,6 +156,29 @@ def test_one_form_for_several_departments(client, db, admin, co):
     assert {d["departmentId"] for d in h["departments"]} == {A, C}
 
 
+def test_five_trainings_per_section_for_each_department(client, db, co):
+    A, B = co["A"], co["B"]
+    co["BOB"].department_id = B
+    db.commit()
+    login_as(client, co["HOD"])
+
+    def rows(n, deps=(), section="ESG", **kw):
+        return [{**item(f"T{i}", section, **kw), "order": i, "departmentIds": list(deps)} for i in range(n)]
+
+    def save(*its, action="submit"):
+        login_as(client, co["HOD"])
+        return client.post(SAVE, data=form({A: "", B: ""}, *its, action=action))
+
+    for action in ("draft", "submit"):
+        r = save(*rows(6), action=action)
+        assert r.status_code == 400 and "ZZ DEPT A has more than 5" in r.json()["detail"]
+    r = save(*rows(4), *rows(2, staff=[co["BOB"].id]))  # names count for their department
+    assert r.status_code == 400 and "ZZ DEPT B" in r.json()["detail"]
+    assert client.get("/api/tna/home").json()["form"]["items"] == []  # nothing half saved
+    # 5 each: more than 5 lines in the form is fine, and every section has its own 5.
+    assert save(*rows(5, [A]), *rows(5, [B]), *rows(5, section="DATA")).status_code == 200
+
+
 def test_hr_chooses_who_keys_in(client, admin, co):
     a, c = f"/api/tna/representatives/{co['A']}", f"/api/tna/representatives/{co['C']}"
     login_as(client, co["HOD"])

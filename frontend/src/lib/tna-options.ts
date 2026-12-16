@@ -112,7 +112,8 @@ export const TNA_MONTHS = [
   "Dec",
 ];
 
-export const TNA_MAX_TASKS_PER_SECTION = 10;
+/** For each department (the backend checks it too: services/tna.py). */
+export const TNA_MAX_PER_SECTION = 5;
 
 export const TNA_SECTION_SHORT_LABELS: Record<TnaSectionKey, string> = {
   ESG: "ESG",
@@ -183,6 +184,24 @@ export function defaultTnaFormState(): TnaFormState {
 
 /** A row nobody touched: not required, and left out when saving. */
 export const isBlankRow = (r: TnaRowState) => !r.problem.trim() && !r.training && !r.staffIds.length;
+
+/** How many of these rows (one section) each department gets. With names ticked, a row is only for their departments. */
+export function rowsPerDepartment(
+  rows: TnaRowState[],
+  departments: { id: number; name: string }[],
+  members: { id: number; departmentId: number | null }[],
+) {
+  const deptOf = new Map(members.map((m) => [m.id, m.departmentId]));
+  return departments.map((d) => ({
+    ...d,
+    count: rows.filter(
+      (r) =>
+        !isBlankRow(r) &&
+        (!r.departmentIds.length || r.departmentIds.includes(d.id)) &&
+        (!r.staffIds.length || r.staffIds.some((s) => deptOf.get(s) === d.id)),
+    ).length,
+  }));
+}
 
 /** One saved training need. */
 export interface SavedTnaItem {
