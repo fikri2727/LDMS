@@ -14,6 +14,13 @@ def sync_department_hod(db: Session, department_id: int) -> None:
     db.execute(update(User).where(User.department_id == department_id).values(hod_id=dept.hod_user_id))
 
 
+def refresh_is_hod(db: Session, user_id: int | None) -> None:
+    """User.isHod = heads at least one department (someone can head several)."""
+    u = db.get(User, user_id) if user_id else None
+    if u:
+        u.is_hod = db.scalar(select(Department.id).where(Department.hod_user_id == user_id).limit(1)) is not None
+
+
 def division_tree(db: Session) -> list[dict]:
     """Divisions -> departments -> sections, all sorted by name (used by the org page and staff forms)."""
     divisions = db.scalars(

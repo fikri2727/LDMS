@@ -36,6 +36,7 @@ export function Sidebar({
   canManageElearning,
   canManageTna,
   isSupervisor,
+  hasTnaTeam,
   isElearningCreator,
 }: {
   canManageStaff: boolean;
@@ -45,6 +46,7 @@ export function Sidebar({
   canManageElearning: boolean;
   canManageTna: boolean;
   isSupervisor?: boolean;
+  hasTnaTeam?: boolean;
   isElearningCreator?: boolean;
 }) {
   const pathname = usePathname();
@@ -86,9 +88,15 @@ export function Sidebar({
       children: canManageTna
         ? [
             { href: "/tna", label: "Completion Department" },
+            { href: "/tna/representatives", label: "Who Keys In" },
             { href: "/tna/customize", label: "Customize Training" },
           ]
-        : undefined,
+        : hasTnaTeam
+          ? [
+              { href: "/tna", label: "My TNA" },
+              { href: "/tna/team", label: "My Team TNA" },
+            ]
+          : undefined,
     },
     {
       href: "/elearning",

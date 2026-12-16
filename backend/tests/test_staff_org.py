@@ -2,6 +2,7 @@ import io
 from datetime import datetime
 
 from openpyxl import Workbook
+from sqlalchemy import text
 
 from app.models import Department, Division, RoleType, StaffStatus, User
 from tests.conftest import login_as
@@ -266,3 +267,26 @@ def test_upload_without_sync_resigns_nobody_and_matches_hr_department_text(admin
     db.expire_all()
     assert db.query(User).filter_by(staff_no="ZZ5555").one().department_id == dept.id
     assert db.query(User).filter(User.status == StaffStatus.ACTIVE).count() == active_before + 1
+
+
+def test_one_hod_for_several_departments(admin_client, db, staff_user):
+    db.execute(text('DROP INDEX IF EXISTS "Department_hodUserId_key"'))  # migration 012, rolled back with the test
+    div = Division(name="ZZ HOD DIV")
+    db.add(div)
+    db.flush()
+    a, b = (Department(division_id=div.id, name=n) for n in ("ZZ A", "ZZ B"))
+    db.add_all([a, b])
+    db.commit()
+
+    def assign(dept, user_id):
+        r = admin_client.post(f"/api/org/departments/{dept.id}/hod", data={"hodUserId": user_id})
+        assert r.status_code == 200, r.text
+        db.expire_all()
+
+    assign(a, str(staff_user.id))
+    assign(b, str(staff_user.id))
+    assert a.hod_user_id == b.hod_user_id == staff_user.id and staff_user.is_hod
+    assign(a, "")  # still heads B
+    assert staff_user.is_hod and b.hod_user_id == staff_user.id
+    assign(b, "")
+    assert not staff_user.is_hod

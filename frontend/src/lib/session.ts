@@ -15,6 +15,8 @@ export interface SessionData {
   department: string | null;
   passwordIsDefault: boolean;
   isSupervisor: boolean;
+  /** HOD, supervisor, or chosen to key in a Team TNA: gets "My Team TNA". */
+  hasTnaTeam: boolean;
   permissions: Record<string, boolean>;
 }
 

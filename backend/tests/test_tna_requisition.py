@@ -4,6 +4,7 @@ import pytest
 
 from app.models import Tna, TnaTrainingOption, TrainingRequisition, User
 from tests.conftest import login_as
+from tests.test_tna_staff import ensure_tna_tables
 
 YEAR = 2031  # a year with no real data
 
@@ -21,15 +22,13 @@ def _item(section="ESG", order=0):
 
 
 def test_tna_flow(client, db, admin, hod_and_staff):
-    hod, member = hod_and_staff
-    login_as(client, member)
-    assert client.post("/api/tna", data={"year": str(YEAR), "payload": "[]"}).status_code == 400
-
+    ensure_tna_tables(db)
+    hod, _ = hod_and_staff
     login_as(client, hod)
     r = client.post("/api/tna", data={"year": str(YEAR), "payload": json.dumps([_item(), _item("LEAD", 1)])})
     assert r.status_code == 200, r.text
-    mine = client.get("/api/tna/mine", params={"year": YEAR}).json()
-    assert len(mine["tna"]["items"]) == 2 and mine["tna"]["status"] == "PENDING"
+    mine = client.get("/api/tna/home", params={"year": YEAR}).json()
+    assert len(mine["tna"]["items"]) == 2 and mine["tna"]["status"] == "APPROVED"  # a HOD approves their own
     client.post("/api/tna", data={"year": str(YEAR), "payload": json.dumps([_item("DATA")])})  # resubmit replaces
     tna = db.query(Tna).filter_by(user_id=hod.id, year=YEAR).one()
     db.refresh(tna)
@@ -37,15 +36,10 @@ def test_tna_flow(client, db, admin, hod_and_staff):
 
     login_as(client, admin)
     overview = client.get("/api/tna/admin", params={"year": YEAR}).json()
-    assert any(t["id"] == tna.id and t["_count"]["items"] == 1 for t in overview["yearTnas"])
-    assert overview["reportItems"][0]["tna"]["user"]["staffNo"] == hod.staff_no
-    assert client.get(f"/api/tna/{tna.id}").json()["tna"]["user"]["id"] == hod.id
+    assert any(r["tnaId"] == tna.id and r["type"] == "own" and r["items"] == 1 for r in overview["rows"])
+    assert overview["reportItems"][0]["staffNo"] == hod.staff_no
+    assert client.get(f"/api/tna/staff/{hod.id}", params={"year": YEAR}).json()["user"]["id"] == hod.id
     assert client.get("/api/tna/summary", params={"year": YEAR}).json()["items"] == [{"section": "DATA", "trainingType": "OJT"}]
-    assert client.post(f"/api/tna/{tna.id}/approve").status_code == 200
-
-    login_as(client, hod)
-    r = client.post("/api/tna", data={"year": str(YEAR), "payload": json.dumps([_item()])})
-    assert r.json()["detail"] == "This TNA record has already been approved and can no longer be edited."
 
     login_as(client, admin)
     assert client.post("/api/tna/options?section=SELF", data={"label": "time mgmt", "groupName": "soft"}).status_code == 200

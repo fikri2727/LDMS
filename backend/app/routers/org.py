@@ -11,7 +11,7 @@ from app.errors import is_fk_error
 from app.forms import Form, bad, fint, fstr
 from app.models import Department, Division, Section, User
 from app.rbac import can_manage_org
-from app.services.org import active_staff_options, division_tree, sync_department_hod
+from app.services.org import active_staff_options, division_tree, refresh_is_hod, sync_department_hod
 
 router = APIRouter(prefix="/api/org", tags=["organization"])
 
@@ -122,14 +122,13 @@ def delete_department(id_: int, db: DB, _: OrgAdmin):
 def assign_hod(department_id: int, form: Form, db: DB, _: OrgAdmin):
     hod_user_id = fint(form, "hodUserId")
     dept = _get(db, Department, department_id)
-    # Clear isHod on the previous HOD (if different) and set it on the new one.
-    if dept.hod_user_id and dept.hod_user_id != hod_user_id:
-        prev = db.get(User, dept.hod_user_id)
-        if prev:
-            prev.is_hod = False
-    dept.hod_user_id = hod_user_id
     if hod_user_id:
-        _get(db, User, hod_user_id).is_hod = True
+        _get(db, User, hod_user_id)
+    prev = dept.hod_user_id
+    dept.hod_user_id = hod_user_id
+    db.flush()
+    for uid in {prev, hod_user_id}:  # the previous HOD stays a HOD if they head another department
+        refresh_is_hod(db, uid)
     db.flush()
     sync_department_hod(db, department_id)
     db.commit()

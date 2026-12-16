@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from app.config import get_settings
 from app.deps import DB, CurrentUser
-from app.models import StaffStatus, User
+from app.models import StaffStatus, TnaRepresentative, User
 from app.rbac import permissions_for
 from app.schemas import ChangePasswordIn, LoginIn, SessionOut
 from app.security import (
@@ -36,6 +36,10 @@ def _session_out(db: DB, user: User) -> SessionOut:
         )
         or 0
     ) > 0
+    # HODs, supervisors and TNA representatives get "My Team TNA" in the menu.
+    has_tna_team = is_supervisor or user.is_hod or db.scalar(
+        select(TnaRepresentative.id).where(TnaRepresentative.user_id == user.id).limit(1)
+    ) is not None
     return SessionOut(
         user_id=user.id,
         staff_no=user.staff_no,
@@ -47,6 +51,7 @@ def _session_out(db: DB, user: User) -> SessionOut:
         department=user.department.name if user.department else None,
         password_is_default=user.password_is_default,
         is_supervisor=is_supervisor,
+        has_tna_team=has_tna_team,
         permissions=permissions_for(user),
     )
 

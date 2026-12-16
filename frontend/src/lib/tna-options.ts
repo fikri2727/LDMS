@@ -154,6 +154,8 @@ export interface TnaRowState {
   current: number;
   type: string;
   month: string;
+  /** Team TNA only: User ids of who needs this training. */
+  staffIds: number[];
 }
 
 export type TnaFormState = Record<TnaSectionKey, TnaRowState[]>;
@@ -165,12 +167,45 @@ export function emptyTnaFormState(): TnaFormState {
 }
 
 export function defaultTnaRow(): TnaRowState {
-  return { problem: "", training: "", trainingOther: "", target: 3, current: 1, type: "OJT", month: "Jan" };
+  return { problem: "", training: "", trainingOther: "", target: 3, current: 1, type: "OJT", month: "Jan", staffIds: [] };
 }
 
 /** A brand-new TNA (no submission yet) starts with one blank task row per section, matching the legacy form. */
 export function defaultTnaFormState(): TnaFormState {
   const state = emptyTnaFormState();
   for (const s of TNA_SECTIONS) state[s.key] = [defaultTnaRow()];
+  return state;
+}
+
+/** A row nobody touched: not required, and left out when saving. */
+export const isBlankRow = (r: TnaRowState) => !r.problem.trim() && !r.training && !r.staffIds.length;
+
+/** One saved training need, from a personal TNA or a Team TNA. */
+export interface SavedTnaItem {
+  section: TnaSectionKey;
+  problemStatement: string;
+  training: string;
+  targetSkill: number;
+  currentSkill: number;
+  trainingType: string;
+  monthApply: string;
+  staffIds?: number[];
+}
+
+/** The form as saved; nothing saved yet = one blank row per section. */
+export function tnaFormState(items: SavedTnaItem[] | null | undefined): TnaFormState {
+  if (!items?.length) return defaultTnaFormState();
+  const state = emptyTnaFormState();
+  for (const i of items)
+    state[i.section].push({
+      problem: i.problemStatement,
+      training: i.training,
+      trainingOther: "",
+      target: i.targetSkill,
+      current: i.currentSkill,
+      type: i.trainingType,
+      month: i.monthApply,
+      staffIds: i.staffIds ?? [],
+    });
   return state;
 }

@@ -10,31 +10,24 @@ import {
   TNA_SKILL_LEVELS,
   type TnaSectionKey,
 } from "@/lib/tna-options";
+import type { TnaListRow } from "@/components/training/TnaParts";
 
 function skillLevelLabel(value: number) {
   return TNA_SKILL_LEVELS.find((l) => l.value === value)?.label ?? String(value);
 }
 
-export interface TnaDeptSummaryRow {
-  department: string;
-  hodStaffNo: string | null;
-  hodName: string | null;
+/** One training need, from a personal TNA or a Team TNA. */
+export interface TnaReportItem {
+  type: "own" | "team";
+  department: string | null;
+  staffNo: string | null;
+  staffName: string;
+  people: number;
+  names: string;
   status: string;
-  itemsCount: number;
-  submittedAt: string | null;
-  approvedAt: string | null;
-  approvedByName: string | null;
-}
-
-export interface TnaDetailRow {
-  year: number;
-  department: string;
-  hodStaffNo: string;
-  hodName: string;
-  status: string;
-  submittedAt: string | null;
-  approvedAt: string | null;
-  approvedByName: string | null;
+  submittedAt: Date | null;
+  approvedAt: Date | null;
+  approvedBy: string | null;
   section: string;
   problemStatement: string;
   training: string;
@@ -47,21 +40,25 @@ export interface TnaDetailRow {
 const SUMMARY_COLUMNS: { header: string; width: number }[] = [
   { header: "No", width: 6 },
   { header: "Department", width: 30 },
-  { header: "HOD Staff No", width: 14 },
-  { header: "HOD Name", width: 28 },
-  { header: "Status", width: 18 },
+  { header: "Type", width: 12 },
+  { header: "Staff No", width: 12 },
+  { header: "Name", width: 32 },
+  { header: "Staff Covered", width: 14 },
+  { header: "Status", width: 20 },
   { header: "Training Needs", width: 14 },
   { header: "Submitted Date", width: 16 },
+  { header: "Approver", width: 28 },
   { header: "Approved Date", width: 16 },
-  { header: "Approved By", width: 24 },
+  { header: "Approved By", width: 28 },
 ];
 
 const DETAIL_COLUMNS: { header: string; width: number }[] = [
   { header: "No", width: 6 },
   { header: "Year", width: 8 },
   { header: "Department", width: 26 },
-  { header: "HOD Staff No", width: 14 },
-  { header: "HOD Name", width: 26 },
+  { header: "Type", width: 12 },
+  { header: "Staff No", width: 12 },
+  { header: "Name", width: 28 },
   { header: "TNA Status", width: 18 },
   { header: "Submitted Date", width: 16 },
   { header: "Approved Date", width: 16 },
@@ -69,6 +66,8 @@ const DETAIL_COLUMNS: { header: string; width: number }[] = [
   { header: "Section", width: 22 },
   { header: "Problem Statement", width: 34 },
   { header: "Training Title", width: 30 },
+  { header: "No. of Staff", width: 12 },
+  { header: "Who Needs It", width: 44 },
   { header: "Current Skill Level", width: 26 },
   { header: "Target Skill Level", width: 26 },
   { header: "Skills Gap", width: 12 },
@@ -76,14 +75,17 @@ const DETAIL_COLUMNS: { header: string; width: number }[] = [
   { header: "Estimated Month", width: 15 },
 ];
 
+const day = (d: Date | null) => (d ? format(new Date(d), "dd/MM/yyyy") : "—");
+const typeLabel = (t: string) => (t === "team" ? "Team TNA" : "Own TNA");
+
 export function DownloadTnaReportButton({
   year,
-  summaryRows,
-  detailRows,
+  rows,
+  items,
 }: {
   year: number;
-  summaryRows: TnaDeptSummaryRow[];
-  detailRows: TnaDetailRow[];
+  rows: TnaListRow[];
+  items: TnaReportItem[];
 }) {
   const [downloading, setDownloading] = useState(false);
 
@@ -93,40 +95,47 @@ export function DownloadTnaReportButton({
       const ExcelJS = (await import("exceljs")).default;
       const workbook = new ExcelJS.Workbook();
 
-      const summarySheet = workbook.addWorksheet("Completion by Department");
+      const summarySheet = workbook.addWorksheet("TNA List");
       summarySheet.columns = SUMMARY_COLUMNS.map((c) => ({ header: c.header, width: c.width }));
       summarySheet.getRow(1).font = { bold: true };
-      summaryRows.forEach((r, i) => {
+      rows.forEach((r, i) => {
         summarySheet.addRow([
           i + 1,
-          r.department,
-          r.hodStaffNo ?? "—",
-          r.hodName ?? "—",
-          r.status === "NO_HOD" ? "No HOD Assigned" : (TNA_STATUS_LABELS[r.status] ?? r.status),
-          r.itemsCount,
-          r.submittedAt ? format(new Date(r.submittedAt), "dd/MM/yyyy") : "—",
-          r.approvedAt ? format(new Date(r.approvedAt), "dd/MM/yyyy") : "—",
-          r.approvedByName ?? "—",
+          r.department ?? "—",
+          typeLabel(r.type),
+          r.staffNo ?? "—",
+          r.type === "team" ? (r.keyedBy ? `Keyed in by ${r.keyedBy}` : "—") : r.staffName,
+          r.people,
+          TNA_STATUS_LABELS[r.status] ?? r.status,
+          r.items,
+          day(r.submittedAt),
+          r.approver?.staffName ?? "HR",
+          day(r.approvedAt),
+          r.approvedBy ?? "—",
         ]);
       });
+      summarySheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: SUMMARY_COLUMNS.length } };
 
       const detailSheet = workbook.addWorksheet("Training Needs Detail");
       detailSheet.columns = DETAIL_COLUMNS.map((c) => ({ header: c.header, width: c.width }));
       detailSheet.getRow(1).font = { bold: true };
-      detailRows.forEach((r, i) => {
+      items.forEach((r, i) => {
         detailSheet.addRow([
           i + 1,
-          r.year,
-          r.department,
-          r.hodStaffNo,
-          r.hodName,
+          year,
+          r.department ?? "—",
+          typeLabel(r.type),
+          r.staffNo ?? "—",
+          r.staffName,
           TNA_STATUS_LABELS[r.status] ?? r.status,
-          r.submittedAt ? format(new Date(r.submittedAt), "dd/MM/yyyy") : "—",
-          r.approvedAt ? format(new Date(r.approvedAt), "dd/MM/yyyy") : "—",
-          r.approvedByName ?? "—",
+          day(r.submittedAt),
+          day(r.approvedAt),
+          r.approvedBy ?? "—",
           TNA_SECTION_SHORT_LABELS[r.section as TnaSectionKey] ?? r.section,
           r.problemStatement,
           r.training,
+          r.people,
+          r.names,
           skillLevelLabel(r.currentSkill),
           skillLevelLabel(r.targetSkill),
           r.targetSkill - r.currentSkill,
@@ -135,6 +144,7 @@ export function DownloadTnaReportButton({
         ]);
         detailSheet.getRow(i + 2).alignment = { wrapText: true, vertical: "top" };
       });
+      detailSheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: DETAIL_COLUMNS.length } };
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {

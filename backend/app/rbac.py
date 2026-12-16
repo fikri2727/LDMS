@@ -1,6 +1,6 @@
 """Role-based permission rules (ported 1:1 from ldms-web/src/lib/rbac.ts)."""
 
-from app.models import RoleType, User
+from app.models import Designation, RoleType, User
 
 
 def can_manage_staff(u: User) -> bool:
@@ -52,13 +52,13 @@ def can_manage_elearning(u: User) -> bool:
 
 
 def can_manage_tna(u: User) -> bool:
-    """TNA: Admin sees every staff member's submissions and approves them."""
+    """TNA: Admin sees every submission, picks who keys in a Team TNA, and can step in for any approver."""
     return u.role_type == RoleType.ADMIN
 
 
 def can_submit_tna(u: User) -> bool:
-    """TNA: only HODs key in their own Training Need Analysis."""
-    return u.is_hod
+    """Shows the TNA shortcut. Who really keys in or approves what is decided in services/tna.py."""
+    return u.is_hod or u.designation in (Designation.EXECUTIVE, Designation.MANAGER)
 
 
 def can_review_requisitions(u: User) -> bool:

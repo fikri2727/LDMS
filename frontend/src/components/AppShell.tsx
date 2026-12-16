@@ -39,6 +39,7 @@ export function AppShell({
   canManageElearning,
   canManageTna,
   isSupervisor,
+  hasTnaTeam,
   isElearningCreator,
   isHod,
   staffName,
@@ -53,6 +54,7 @@ export function AppShell({
   canManageElearning: boolean;
   canManageTna: boolean;
   isSupervisor?: boolean;
+  hasTnaTeam?: boolean;
   isElearningCreator?: boolean;
   isHod?: boolean;
   staffName: string;
@@ -113,6 +115,7 @@ export function AppShell({
       canManageElearning={canManageElearning}
       canManageTna={canManageTna}
       isSupervisor={isSupervisor}
+      hasTnaTeam={hasTnaTeam}
       isElearningCreator={isElearningCreator}
     />
   );

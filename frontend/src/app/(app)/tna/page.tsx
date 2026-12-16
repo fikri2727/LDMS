@@ -1,26 +1,17 @@
 import Link from "next/link";
 import { requireSession } from "@/lib/guard";
-import { canManageTna, canSubmitTna } from "@/lib/rbac";
+import { canManageTna } from "@/lib/rbac";
 import { api } from "@/lib/api";
-import type { Department, Tna, TnaItem, TnaTrainingOption, User } from "@/lib/db-types";
-import { TNA_STATUS_LABELS } from "@/lib/labels";
+import type { TnaTrainingOption } from "@/lib/db-types";
 import { TnaForm } from "@/components/training/TnaForm";
 import { TnaFilters } from "@/components/training/TnaFilters";
-import { emptyTnaFormState, defaultTnaFormState, buildTrainingOptionsMap, type TnaFormState } from "@/lib/tna-options";
-import { DownloadTnaReportButton, type TnaDeptSummaryRow, type TnaDetailRow } from "@/components/training/DownloadTnaReportButton";
+import { ReturnedNote, TnaList, TnaStatusBadge, type SavedTna, type TnaListRow, type TnaPerson } from "@/components/training/TnaParts";
+import { buildTrainingOptionsMap, tnaFormState } from "@/lib/tna-options";
+import { DownloadTnaReportButton, type TnaReportItem } from "@/components/training/DownloadTnaReportButton";
 import { saveTna } from "./actions";
 
-function statusBadgeClass(status: string) {
-  if (status === "APPROVED") return "inline-flex rounded-full bg-primary/10 text-primary-dark text-xs font-medium px-2.5 py-1";
-  if (status === "PENDING") return "inline-flex rounded-full bg-purple/10 text-purple text-xs font-medium px-2.5 py-1";
-  if (status === "NO_HOD") return "inline-flex rounded-full bg-amber-100 text-amber-700 text-xs font-medium px-2.5 py-1";
-  return "inline-flex rounded-full bg-gray-100 text-text-secondary text-xs font-medium px-2.5 py-1";
-}
-
-function statusLabel(status: string) {
-  if (status === "NO_HOD") return "No HOD Assigned";
-  return TNA_STATUS_LABELS[status] ?? status;
-}
+const sent = (r: TnaListRow) => r.status === "PENDING" || r.status === "APPROVED";
+const percentOf = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
 
 function ringColor(percent: number) {
   if (percent >= 80) return "#1D8E72";
@@ -88,295 +79,151 @@ function DepartmentCard({
   );
 }
 
-export default async function TnaIndexPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; departmentId?: string; status?: string }>;
-}) {
+type Search = { q?: string; departmentId?: string; status?: string };
+
+export default async function TnaIndexPage({ searchParams }: { searchParams: Promise<Search> }) {
   const session = await requireSession();
-  const manage = canManageTna(session);
+  return canManageTna(session) ? <AdminTna params={await searchParams} /> : <MyTna />;
+}
 
-  if (manage) {
-    const { q, departmentId, status } = await searchParams;
-    const year = new Date().getFullYear();
+/** HR: every TNA of the year, by department. */
+async function AdminTna({ params: { q, departmentId, status } }: { params: Search }) {
+  const year = new Date().getFullYear();
+  const { departments, rows, reportItems } = await api.get<{
+    departments: { id: number; name: string; hod: TnaPerson | null }[];
+    rows: TnaListRow[];
+    reportItems: TnaReportItem[];
+  }>("/api/tna/admin", { year });
 
-    const { allStaff, departments, yearTnas, reportItems } = await api.get<{
-      allStaff: (User & { department: Department | null })[];
-      departments: {
-        id: number;
-        name: string;
-        hodUserId: number | null;
-        hod: { id: number; staffNo: string; staffName: string } | null;
-      }[];
-      yearTnas: (Pick<Tna, "id" | "userId" | "status" | "createdAt" | "approvedAt"> & {
-        approvedBy: { staffName: string } | null;
-        _count: { items: number };
-      })[];
-      reportItems: (TnaItem & {
-        tna: Pick<Tna, "year" | "status" | "createdAt" | "approvedAt"> & {
-          approvedBy: { staffName: string } | null;
-          user: { staffNo: string; staffName: string; department: { name: string } | null };
-        };
-      })[];
-    }>("/api/tna/admin", { year });
-
-    const tnaByUserId = new Map(yearTnas.map((t) => [t.userId, t]));
-
-    // Department completion rollup (unaffected by the filters below).
-    const deptStats = departments.map((d) => {
-      const staffInDept = allStaff.filter((s) => s.departmentId === d.id);
-      const submitted = staffInDept.filter((s) => tnaByUserId.has(s.id));
-      const approved = submitted.filter((s) => tnaByUserId.get(s.id)?.status === "APPROVED");
+  const deptStats = [...departments, { id: 0, name: "Unassigned" }]
+    .map((d) => {
+      const own = rows.filter((r) => (r.departmentId ?? 0) === d.id);
+      const submitted = own.filter(sent).length;
       return {
         id: d.id,
         name: d.name,
-        total: staffInDept.length,
-        submitted: submitted.length,
-        approved: approved.length,
-        percent: staffInDept.length ? Math.round((submitted.length / staffInDept.length) * 100) : 0,
+        total: own.length,
+        submitted,
+        approved: own.filter((r) => r.status === "APPROVED").length,
+        percent: percentOf(submitted, own.length),
       };
-    });
-    const unassigned = allStaff.filter((s) => !s.departmentId);
-    if (unassigned.length > 0) {
-      const submitted = unassigned.filter((s) => tnaByUserId.has(s.id));
-      const approved = submitted.filter((s) => tnaByUserId.get(s.id)?.status === "APPROVED");
-      deptStats.push({
-        id: 0,
-        name: "Unassigned",
-        total: unassigned.length,
-        submitted: submitted.length,
-        approved: approved.length,
-        percent: unassigned.length ? Math.round((submitted.length / unassigned.length) * 100) : 0,
-      });
-    }
-    const overall = {
-      total: allStaff.length,
-      submitted: yearTnas.length,
-      percent: allStaff.length ? Math.round((yearTnas.length / allStaff.length) * 100) : 0,
-    };
+    })
+    .filter((d) => d.total > 0);
+  const submitted = rows.filter(sent).length;
 
-    // TNA is submitted by the assigned HOD on behalf of their whole department —
-    // staff never key in their own TNA — so this list is one row per department
-    // (its HOD and their submission status), not one row per staff member.
-    let rows = departments.map((d) => {
-      const hod = d.hod;
-      const tna = hod ? tnaByUserId.get(hod.id) : undefined;
-      return {
-        departmentId: d.id,
-        department: d.name,
-        userId: hod?.id ?? null,
-        staffNo: hod?.staffNo ?? null,
-        staffName: hod?.staffName ?? null,
-        tnaId: tna?.id ?? null,
-        status: hod ? (tna?.status ?? "NOT_SUBMITTED") : "NO_HOD",
-      };
-    });
-    if (departmentId) rows = rows.filter((r) => r.departmentId === Number(departmentId));
-    if (status) rows = rows.filter((r) => r.status === status);
-    if (q) {
-      const needle = q.toUpperCase();
-      rows = rows.filter(
-        (r) => (r.staffName?.includes(needle) ?? false) || (r.staffNo?.toUpperCase().includes(needle) ?? false),
-      );
-    }
-
-    const filteredDeptName = departmentId
-      ? (deptStats.find((d) => d.id === Number(departmentId))?.name ?? null)
-      : null;
-
-    // Excel report — the full HOD list (unaffected by the on-page filters) plus
-    // every training-need item submitted this year.
-    const reportSummaryRows: TnaDeptSummaryRow[] = departments.map((d) => {
-      const hod = d.hod;
-      const tna = hod ? tnaByUserId.get(hod.id) : undefined;
-      return {
-        department: d.name,
-        hodStaffNo: hod?.staffNo ?? null,
-        hodName: hod?.staffName ?? null,
-        status: hod ? (tna?.status ?? "NOT_SUBMITTED") : "NO_HOD",
-        itemsCount: tna?._count.items ?? 0,
-        submittedAt: tna?.createdAt.toISOString() ?? null,
-        approvedAt: tna?.approvedAt?.toISOString() ?? null,
-        approvedByName: tna?.approvedBy?.staffName ?? null,
-      };
-    });
-    const reportDetailRows: TnaDetailRow[] = reportItems.map((item) => ({
-      year: item.tna.year,
-      department: item.tna.user.department?.name ?? "—",
-      hodStaffNo: item.tna.user.staffNo,
-      hodName: item.tna.user.staffName,
-      status: item.tna.status,
-      submittedAt: item.tna.createdAt.toISOString(),
-      approvedAt: item.tna.approvedAt?.toISOString() ?? null,
-      approvedByName: item.tna.approvedBy?.staffName ?? null,
-      section: item.section,
-      problemStatement: item.problemStatement,
-      training: item.training,
-      currentSkill: item.currentSkill,
-      targetSkill: item.targetSkill,
-      trainingType: item.trainingType,
-      monthApply: item.monthApply,
-    }));
-
-    return (
-      <div>
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">Training Need Analysis</h1>
-            <p className="text-text-secondary text-sm mt-1">
-              {year} — {overall.submitted} of {overall.total} staff submitted ({overall.percent}%)
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <DownloadTnaReportButton year={year} summaryRows={reportSummaryRows} detailRows={reportDetailRows} />
-            <Link
-              href="/tna/summary"
-              className="rounded-xl bg-primary-dark hover:bg-primary text-white text-sm font-medium px-4 py-2 transition-colors"
-            >
-              TNA Summary
-            </Link>
-          </div>
-        </div>
-
-        <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3">
-          Completion by Department
-        </h3>
-        <p className="text-xs text-text-muted mb-3">Click a department to see its staff below.</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-8">
-          {deptStats.map((d) => (
-            <DepartmentCard key={d.id} {...d} active={departmentId === String(d.id)} />
-          ))}
-        </div>
-
-        <h3 id="staff-list" className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3 scroll-mt-4">
-          TNA List (by HOD){filteredDeptName ? ` — ${filteredDeptName}` : ""}
-        </h3>
-        <p className="text-xs text-text-muted mb-3">
-          Only the assigned Head of Department keys in a TNA, on behalf of their whole department.
-        </p>
-        <div className="mb-4">
-          <TnaFilters departments={departments} />
-        </div>
-        <p className="text-text-secondary text-sm mb-3">{rows.length} department(s)</p>
-        <div className="bg-surface rounded-2xl border border-border overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left text-text-muted text-xs uppercase tracking-wide">
-              <tr>
-                <th className="px-4 py-3 font-medium">Department</th>
-                <th className="px-4 py-3 font-medium">HOD Staff No.</th>
-                <th className="px-4 py-3 font-medium">HOD Name</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {rows.map((r) => (
-                <tr key={r.departmentId} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-text-primary">{r.department}</td>
-                  <td className="px-4 py-3 text-text-secondary">{r.staffNo ?? "—"}</td>
-                  <td className="px-4 py-3 text-text-secondary">{r.staffName ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <span className={statusBadgeClass(r.status)}>{statusLabel(r.status)}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {r.tnaId ? (
-                      <Link
-                        href={`/tna/${r.tnaId}`}
-                        className="rounded-xl bg-primary-dark hover:bg-primary text-white text-xs font-medium px-3 py-1.5 transition-colors"
-                      >
-                        View TNA
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-text-muted">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-sm text-text-muted">
-                    No departments match these filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-
-  if (!canSubmitTna(session)) {
-    return (
-      <div className="max-w-lg mx-auto text-center py-16">
-        <h1 className="text-xl font-semibold text-text-primary mb-2">Training Need Analysis</h1>
-        <p className="text-sm text-text-secondary">
-          Only Heads of Department submit a Training Need Analysis. Speak to your HOD if you have training needs to
-          raise.
-        </p>
-      </div>
-    );
-  }
-
-  const year = new Date().getFullYear();
-  const { tna, trainingOptions: trainingOptionRows } = await api.get<{
-    tna: (Tna & { items: TnaItem[] }) | null;
-    trainingOptions: TnaTrainingOption[];
-  }>("/api/tna/mine", { year });
-  const trainingOptions = buildTrainingOptionsMap(trainingOptionRows);
-
-  // A brand-new TNA starts with one blank task row per section (matching the legacy
-  // form); once a submission exists, its saved items replace those blanks entirely.
-  const initial: TnaFormState = tna ? emptyTnaFormState() : defaultTnaFormState();
-  if (tna) {
-    for (const item of tna.items) {
-      initial[item.section].push({
-        problem: item.problemStatement,
-        training: item.training,
-        trainingOther: "",
-        target: item.targetSkill,
-        current: item.currentSkill,
-        type: item.trainingType,
-        month: item.monthApply,
-      });
-    }
-  }
-
-  const readOnly = tna?.status === "APPROVED";
+  const needle = q?.trim().toUpperCase();
+  const shown = rows.filter(
+    (r) =>
+      (!departmentId || (r.departmentId ?? 0) === Number(departmentId)) &&
+      (!status || r.status === status) &&
+      (!needle || [r.staffName, r.staffNo, r.keyedBy].some((v) => v?.toUpperCase().includes(needle))),
+  );
+  const deptName = departmentId ? deptStats.find((d) => d.id === Number(departmentId))?.name : null;
+  const noHod = departments.filter((d) => !d.hod && rows.some((r) => r.departmentId === d.id)).length;
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Training Need Analysis — {year}</h1>
-          <p className="text-xs text-text-muted mt-1">
-            To be filled in consultation with your immediate supervisor.
+          <h1 className="text-2xl font-semibold text-text-primary">Training Need Analysis</h1>
+          <p className="text-text-secondary text-sm mt-1">
+            {year} — {submitted} of {rows.length} TNAs submitted ({percentOf(submitted, rows.length)}%)
           </p>
         </div>
-        {tna && (
-          <span
-            className={
-              readOnly
-                ? "inline-flex rounded-full bg-primary/10 text-primary-dark text-xs font-medium px-3 py-1.5"
-                : "inline-flex rounded-full bg-purple/10 text-purple text-xs font-medium px-3 py-1.5"
-            }
+        <div className="flex items-center gap-3">
+          <DownloadTnaReportButton year={year} rows={rows} items={reportItems} />
+          <Link
+            href="/tna/summary"
+            className="rounded-xl bg-primary-dark hover:bg-primary text-white text-sm font-medium px-4 py-2 transition-colors"
           >
-            {TNA_STATUS_LABELS[tna.status]}
-          </span>
-        )}
+            TNA Summary
+          </Link>
+        </div>
       </div>
 
-      <TnaForm
-        action={async (fd) => {
-          "use server";
-          fd.set("year", String(year));
-          await saveTna(fd);
-        }}
-        initial={initial}
-        readOnly={!!readOnly}
-        submitLabel={tna ? "Save Changes" : "Submit TNA"}
-        trainingOptions={trainingOptions}
-      />
+      <p className="mb-6 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
+        Office staff key in their own TNA. Factory staff are covered by one <b>Team TNA</b> per department, keyed in by the supervisors or{" "}
+        <Link href="/tna/representatives" className="font-medium text-primary-dark hover:underline">
+          whoever you choose
+        </Link>
+        . The HOD approves.
+        {noHod > 0 && ` ${noHod} departments have no HOD yet: there, the supervisor approves until you set one in Organization.`}
+      </p>
+
+      <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3">Completion by Department</h3>
+      <p className="text-xs text-text-muted mb-3">Click a department to see its TNAs below.</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-8">
+        {deptStats.map((d) => (
+          <DepartmentCard key={d.id} {...d} active={departmentId === String(d.id)} />
+        ))}
+      </div>
+
+      <h3 id="staff-list" className="text-sm font-semibold text-text-muted uppercase tracking-wide mb-3 scroll-mt-4">
+        TNA List{deptName ? ` — ${deptName}` : ""}
+      </h3>
+      <div className="mb-4">
+        <TnaFilters departments={departments} />
+      </div>
+      <p className="text-text-secondary text-sm mb-3">{shown.length} TNA(s)</p>
+      <TnaList rows={shown} empty="No TNA matches these filters." />
+    </div>
+  );
+}
+
+/** Everyone else: their own TNA. The staff they look after are on My Team TNA (/tna/team). */
+async function MyTna() {
+  const year = new Date().getFullYear();
+  const h = await api.get<{
+    kind: "own" | "team" | null;
+    isHod: boolean;
+    tna: SavedTna | null;
+    approver: TnaPerson | null;
+    coveredBy: TnaPerson[];
+    trainingOptions: TnaTrainingOption[];
+  }>("/api/tna/home", { year });
+
+  const locked = h.tna?.status === "APPROVED" && !h.isHod;
+  const approver = h.approver?.staffName ?? "HR";
+
+  return (
+    <div>
+      <h1 className="text-2xl font-semibold text-text-primary">My TNA — {year}</h1>
+      {h.kind === "own" && (
+        <div className="mt-4">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-text-secondary">
+              {h.isHod
+                ? "You are a HOD, so your own TNA is approved when you save it. You can change it any time."
+                : locked
+                  ? `Approved by ${h.tna?.approvedBy?.staffName ?? "—"}. It can no longer be changed.`
+                  : `Fill in the training you need and send it to ${approver} for approval. You can still change it until it is approved.`}
+            </p>
+            <TnaStatusBadge status={h.tna?.status ?? "NOT_SUBMITTED"} />
+          </div>
+          <ReturnedNote tna={h.tna} />
+          <TnaForm
+            action={saveTna.bind(null, year)}
+            initial={tnaFormState(h.tna?.items)}
+            readOnly={locked}
+            submitLabel={h.isHod ? "Save TNA" : h.tna?.status === "PENDING" ? "Save changes" : "Send for approval"}
+            confirmText={h.isHod ? "Save your TNA?" : `Send your TNA to ${approver}?`}
+            trainingOptions={buildTrainingOptionsMap(h.trainingOptions)}
+          />
+        </div>
+      )}
+
+      {h.kind !== "own" && (
+        <div className="mx-auto max-w-lg py-16 text-center">
+          <h2 className="mb-2 text-lg font-semibold text-text-primary">You don&apos;t need to fill this in</h2>
+          <p className="text-sm text-text-secondary">
+            {h.kind === "team"
+              ? `Your training needs are keyed in for your whole team by ${
+                  h.coveredBy.map((p) => p.staffName).join(" or ") || "your supervisor"
+                }. Tell them which training you need.`
+              : "Speak to your supervisor if you have training needs to raise."}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

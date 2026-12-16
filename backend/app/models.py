@@ -179,8 +179,8 @@ class Department(Base):
     division_id: Mapped[int] = mapped_column("divisionId", ForeignKey("Division.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(Text)
     short_name: Mapped[str | None] = mapped_column("shortName", Text)
-    # Head of department (nullable — assigned separately from staff records)
-    hod_user_id: Mapped[int | None] = mapped_column("hodUserId", ForeignKey("User.id", ondelete="SET NULL"), unique=True)
+    # Head of department (nullable, assigned separately from staff records). One person can head several.
+    hod_user_id: Mapped[int | None] = mapped_column("hodUserId", ForeignKey("User.id", ondelete="SET NULL"), index=True)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
 
@@ -620,6 +620,8 @@ class Tna(Base):
     approved_by_user_id: Mapped[int | None] = mapped_column("approvedByUserId", ForeignKey("User.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
+    # HOD / supervisor sent it back with this note; cleared when the staff member sends it again.
+    return_note: Mapped[str | None] = mapped_column("returnNote", Text)
 
     user: Mapped[User] = relationship(foreign_keys=[user_id])
     approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_user_id])
@@ -644,6 +646,59 @@ class TnaItem(Base):
     created_at: Mapped[datetime] = created_at_col()
 
     tna: Mapped[Tna] = relationship(back_populates="items")
+
+
+class TnaRepresentative(Base):
+    """Who keys in a department's Team TNA, when chosen by hand. No rows = the supervisors do. Can't approve."""
+
+    __tablename__ = "TnaRepresentative"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column("departmentId", ForeignKey("Department.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column("userId", ForeignKey("User.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = created_at_col()
+
+    user: Mapped[User] = relationship()
+
+
+class TeamTna(Base):
+    """One TNA per department and year for its factory staff, who don't key in their own."""
+
+    __tablename__ = "TeamTna"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    department_id: Mapped[int] = mapped_column("departmentId", ForeignKey("Department.id", ondelete="CASCADE"))
+    year: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, default="PENDING")  # PENDING / APPROVED
+    return_note: Mapped[str | None] = mapped_column("returnNote", Text)
+    keyed_by_id: Mapped[int | None] = mapped_column("keyedById", ForeignKey("User.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime | None] = mapped_column("approvedAt", DateTime)
+    approved_by_user_id: Mapped[int | None] = mapped_column("approvedByUserId", ForeignKey("User.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+
+    keyed_by: Mapped[User | None] = relationship(foreign_keys=[keyed_by_id])
+    approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_user_id])
+    items: Mapped[list["TeamTnaItem"]] = relationship(
+        order_by="TeamTnaItem.order", passive_deletes=True, cascade="all, delete-orphan"
+    )
+
+
+class TeamTnaItem(Base):
+    __tablename__ = "TeamTnaItem"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team_tna_id: Mapped[int] = mapped_column("teamTnaId", ForeignKey("TeamTna.id", ondelete="CASCADE"))
+    section: Mapped[str] = mapped_column(Text)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    problem_statement: Mapped[str] = mapped_column("problemStatement", Text)
+    training: Mapped[str] = mapped_column(Text)
+    target_skill: Mapped[int] = mapped_column("targetSkill", Integer)
+    current_skill: Mapped[int] = mapped_column("currentSkill", Integer)
+    training_type: Mapped[str] = mapped_column("trainingType", Text)
+    month_apply: Mapped[str] = mapped_column("monthApply", Text)
+    staff_ids: Mapped[list] = mapped_column("staffIds", JSON)  # User ids of who needs it
+    created_at: Mapped[datetime] = created_at_col()
 
 
 class TnaTrainingOption(Base):

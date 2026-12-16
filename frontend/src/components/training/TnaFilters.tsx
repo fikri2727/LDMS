@@ -64,6 +64,7 @@ export function TnaFilters({ departments }: { departments: DepartmentOpt[] }) {
         <option value="">All statuses</option>
         <option value="NOT_SUBMITTED">Not Submitted</option>
         <option value="PENDING">Waiting for Approval</option>
+        <option value="RETURNED">Sent Back</option>
         <option value="APPROVED">TNA Approved</option>
       </select>
     </div>

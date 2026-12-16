@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Pencil, Trash2, Plus, ChevronDown, ChevronRight } from "lucide-react";
 import {
   createDivision,
@@ -15,6 +15,7 @@ import {
   deleteSection,
 } from "@/app/(app)/organization/actions";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 interface StaffOption {
   id: number;
@@ -178,10 +179,29 @@ function DepartmentBlock({
   const [pending, startTransition] = useTransition();
   const confirm = useConfirm();
 
-  const deptStaff = staffOptions.filter((s) => s.departmentId === department.id);
+  // Anyone can be HOD, also of several departments. This department's own staff come first in the list.
+  const hodOptions = useMemo(() => {
+    const label = (s: StaffOption) => ({ value: String(s.id), label: `${s.staffName} (${s.staffNo})` });
+    const own = staffOptions.filter((s) => s.departmentId === department.id);
+    const others = staffOptions.filter((s) => s.departmentId !== department.id);
+    return [...own, ...others].map(label);
+  }, [staffOptions, department.id]);
+
+  function changeHod(userId: string) {
+    if (userId === String(department.hodUserId ?? "")) return;
+    const fd = new FormData();
+    fd.set("hodUserId", userId);
+    startTransition(async () => {
+      try {
+        await assignHod(department.id, fd);
+      } catch (e) {
+        onError(e instanceof Error ? e.message : "Something went wrong.");
+      }
+    });
+  }
 
   return (
-    <div className="rounded-xl border border-border bg-surface overflow-hidden">
+    <div className="rounded-xl border border-border bg-surface">
       <div className="flex items-center justify-between px-3 py-2">
         <button
           onClick={() => setExpanded((e) => !e)}
@@ -210,25 +230,18 @@ function DepartmentBlock({
               )}
             </span>
 
-            <form
-              action={(fd) => startTransition(() => assignHod(department.id, fd))}
-              className="flex items-center gap-1.5 mr-2"
-            >
-              <select
+            <div className="mr-2 w-72 max-w-[55%]">
+              <SearchableSelect
                 key={department.hodUserId ?? "none"}
-                name="hodUserId"
-                defaultValue={department.hodUserId ?? ""}
-                onChange={(e) => e.currentTarget.form?.requestSubmit()}
-                className="text-xs rounded-xl border border-border px-1.5 py-1 max-w-[160px] focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="">No HOD assigned</option>
-                {deptStaff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.staffName} ({s.staffNo})
-                  </option>
-                ))}
-              </select>
-            </form>
+                name={`hod-${department.id}`}
+                options={hodOptions}
+                value={String(department.hodUserId ?? "")}
+                onChange={changeHod}
+                placeholder="No HOD assigned: type a name"
+                emptyLabel="No HOD assigned"
+                disabled={pending}
+              />
+            </div>
 
             <button onClick={() => setEditing(true)} className="p-1 text-text-muted hover:text-primary-dark">
               <Pencil size={14} />
@@ -338,7 +351,7 @@ export function OrgTree({
 
       <div className="space-y-3">
         {divisions.map((division) => (
-          <div key={division.id} className="rounded-xl border border-border bg-surface overflow-hidden">
+          <div key={division.id} className="rounded-xl border border-border bg-surface">
             <div className="flex items-center justify-between bg-primary/10 px-4 py-2.5">
               {editingDivision === division.id ? (
                 <NameShortForm
