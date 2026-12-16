@@ -25,7 +25,7 @@ export function TnaSummaryPie({ data }: { data: Slice[] }) {
         {data.map((d) => (
           <div key={d.name} className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ backgroundColor: d.color }} />
-            {d.name}
+            {d.name} <span className="font-semibold tabular-nums text-text-primary">{d.value}</span>
           </div>
         ))}
       </div>
@@ -39,10 +39,16 @@ export function TnaSummaryPie({ data }: { data: Slice[] }) {
               outerRadius={95}
               labelLine={false}
               isAnimationActive={false}
-              label={({ percent }) => `${((percent ?? 0) * 100).toFixed(2)}%`}
+              label={({ percent, x, y, textAnchor }) =>
+                percent ? (
+                  <text x={x} y={y} textAnchor={textAnchor} dominantBaseline="central" className="fill-text-primary text-sm">
+                    {(percent * 100).toFixed(2)}%
+                  </text>
+                ) : null
+              }
             >
               {data.map((d) => (
-                <Cell key={d.name} fill={d.color} stroke="#fff" strokeWidth={1} />
+                <Cell key={d.name} fill={d.color} stroke="#fff" strokeWidth={2} />
               ))}
             </Pie>
             <Tooltip

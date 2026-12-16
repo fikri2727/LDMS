@@ -38,7 +38,7 @@ export function TnaFilters({ departments }: { departments: DepartmentOpt[] }) {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by name or staff no."
+          placeholder="Search by department, name or staff no."
           className="w-full rounded-xl border border-border pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
         />
       </div>
@@ -62,10 +62,10 @@ export function TnaFilters({ departments }: { departments: DepartmentOpt[] }) {
         className="rounded-xl border border-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
       >
         <option value="">All statuses</option>
-        <option value="NOT_SUBMITTED">Not Submitted</option>
-        <option value="PENDING">Waiting for Approval</option>
-        <option value="RETURNED">Sent Back</option>
-        <option value="APPROVED">TNA Approved</option>
+        <option value="NOT_STARTED">Not Started</option>
+        <option value="DRAFT">Draft</option>
+        <option value="RETURNED">Reopened by HR</option>
+        <option value="SUBMITTED">Submitted</option>
       </select>
     </div>
   );

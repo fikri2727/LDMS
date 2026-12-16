@@ -55,14 +55,14 @@ export function canManageElearning(session: SessionData) {
   return session.roleType === "ADMIN" || session.roleType === "CREATOR";
 }
 
-/** TNA: Admin sees every submission, picks who keys in a Team TNA, and can step in for any approver. */
+/** TNA: HR sees every department, chooses who keys in, and can reopen a submitted one. */
 export function canManageTna(session: SessionData) {
   return session.roleType === "ADMIN";
 }
 
-/** Shows the TNA shortcut. The API decides who keys in or approves what (backend services/tna.py). */
+/** Shows the TNA shortcut. The API decides who keys in which department (backend services/tna.py). */
 export function canSubmitTna(session: SessionData) {
-  return session.isHod || session.designation === "EXECUTIVE" || session.designation === "MANAGER";
+  return session.isHod;
 }
 
 /** Staff Training Requisition: HODs approve/reject applications from their own department's staff. */

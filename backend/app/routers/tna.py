@@ -1,5 +1,4 @@
-"""TNA (Training Need Analysis): staff key in their own, the HOD approves; factory staff are covered by
-one Team TNA per department. Who may do what is decided in services/tna.py."""
+"""TNA (Training Need Analysis): one per department, keyed in by its HOD (rules in services/tna.py)."""
 
 import json
 from typing import Annotated
@@ -15,11 +14,8 @@ from app.models import (
     Department,
     TeamTna,
     TeamTnaItem,
-    Tna,
-    TnaItem,
     TnaRepresentative,
     TnaSection,
-    TnaStatus,
     TnaTrainingOption,
     TnaTrainingType,
     User,
@@ -31,16 +27,9 @@ from app.services.util import now_utc
 
 router = APIRouter(prefix="/api/tna", tags=["tna"])
 
-TnaAdmin = Annotated[
-    User, Depends(require(can_manage_tna, "You do not have permission to manage the TNA training catalogue."))
-]
+TnaAdmin = Annotated[User, Depends(require(can_manage_tna, "Only HR can do this."))]
 
-LOCKED = "This TNA record has already been approved and can no longer be edited."
 PERSON = ("id", "staffNo", "staffName")
-
-
-def _options(db: DB):
-    return ser(db.scalars(select(TnaTrainingOption).order_by(TnaTrainingOption.order)).all())
 
 
 # ---------- helpers ----------
@@ -54,19 +43,20 @@ def _year(form) -> int:
 
 
 def _read_items(form) -> list[dict]:
-    """The rows of the form, checked. Column names shared by TnaItem and TeamTnaItem."""
+    """The rows of the form, checked."""
     try:
         rows = [
             {
-                "section": TnaSection(it["section"]),
+                "section": TnaSection(it["section"]).value,
                 "order": int(it["order"]),
                 "problem_statement": str(it["problemStatement"]).strip(),
                 "training": str(it["training"]).strip(),
                 "target_skill": int(it["targetSkill"]),
                 "current_skill": int(it["currentSkill"]),
-                "training_type": TnaTrainingType(it["trainingType"]),
+                "training_type": TnaTrainingType(it["trainingType"]).value,
                 "month_apply": str(it["monthApply"]),
-                "staff_ids": [int(i) for i in it.get("staffIds") or []],
+                "staff_ids": {int(i) for i in it.get("staffIds") or []},
+                "departments": {int(i) for i in it.get("departmentIds") or []},  # empty = all in the form
             }
             for it in json.loads(fstr(form, "payload") or "[]")
         ]
@@ -74,190 +64,155 @@ def _read_items(form) -> list[dict]:
         raise bad("The TNA form data is invalid. Please check every row and try again.")
     if not rows:
         raise bad("Add at least one training need before saving.")
-    if any(not r["problem_statement"] or not r["training"] for r in rows):
-        raise bad("Every task needs a problem statement and a training.")
     return rows
 
 
-def _own_tna(db: DB, user_id: int, year: int) -> Tna | None:
-    return db.scalar(
-        select(Tna).options(selectinload(Tna.items), joinedload(Tna.approved_by))
-        .where(Tna.user_id == user_id, Tna.year == year)
-    )
+# What makes a training on two departments the same line of the form.
+SAME = ("section", "order", "problem_statement", "training", "target_skill", "current_skill", "training_type", "month_apply")
 
 
-def _team_tna(db: DB, department_id: int, year: int) -> TeamTna | None:
+def _form_out(db: DB, people: TnaPeople, department_ids: list[int], year: int) -> dict:
+    """One form for these departments: the same training saved on several of them is one line."""
+    tnas = {d: t for d in department_ids if (t := _find(db, d, year))}
+    lines: dict[tuple, dict] = {}
+    for d, t in tnas.items():
+        for i in t.items:
+            line = lines.setdefault(tuple(getattr(i, k) for k in SAME), {**ser(i), "departmentIds": [], "staffIds": []})
+            line["departmentIds"].append(d)
+            line["staffIds"] += i.staff_ids
+    for line in lines.values():
+        if len(line["departmentIds"]) == len(department_ids):
+            line["departmentIds"] = []  # all of them
+    staff = [u for d in department_ids for u in people.staff(d)]
+    # People ticked earlier who have moved or left since still show on the rows they are on.
+    gone = {i for line in lines.values() for i in line["staffIds"]} - {u.id for u in staff}
+    moved = db.scalars(select(User).where(User.id.in_(gone)).order_by(User.staff_name)).all() if gone else []
+    return {
+        "departments": [
+            {"id": d, "name": people.departments[d].name, "staffCount": len(people.staff(d)),
+             "version": _iso(tnas[d].updated_at) if d in tnas else "", "returnNote": tnas[d].return_note if d in tnas else None}
+            for d in department_ids
+        ],
+        "items": sorted(lines.values(), key=lambda line: line["order"]),
+        "staff": ser([*staff, *moved], (*PERSON, "departmentId")),
+    }
+
+
+def _save_form(db: DB, people: TnaPeople, form, user: User) -> None:
+    """action=draft keeps it open; anything else submits every department in the form."""
+    year, rows, submit = _year(form), _read_items(form), fstr(form, "action") != "draft"
+    try:
+        versions = {int(k): str(v) for k, v in json.loads(fstr(form, "versions") or "{}").items()}
+    except (ValueError, AttributeError):
+        versions = {}
+    if not versions:
+        raise bad("The TNA form data is invalid. Please refresh the page and try again.")
+    if submit and any(not r["problem_statement"] or not r["training"] for r in rows):
+        raise bad("Every task needs a problem statement and a training.")
+    for d, version in versions.items():
+        _access(people, d, user)
+        t, name = _find(db, d, year), people.departments[d].name
+        if status_of(t) == "SUBMITTED":
+            raise bad(f"The TNA of {name} has already been submitted. Ask HR to reopen it if something needs to change.")
+        # Two people may have the same form open: don't let one overwrite what the other just saved.
+        if version != (_iso(t.updated_at) if t else ""):
+            raise bad("Someone else changed this TNA while you had it open. Refresh the page and key in your changes again.")
+        here = {u.id for u in people.staff(d)} | ({i for it in t.items for i in it.staff_ids} if t else set())
+        if t is None:
+            t = TeamTna(department_id=d, year=year, status="PENDING")
+            db.add(t)
+            db.flush()
+        db.execute(delete(TeamTnaItem).where(TeamTnaItem.team_tna_id == t.id))
+        for r in rows:
+            names = r["staff_ids"] & here
+            # With names ticked, it is only for the departments of those people.
+            if (r["departments"] and d not in r["departments"]) or (r["staff_ids"] and not names):
+                continue
+            db.add(TeamTnaItem(team_tna_id=t.id, **{k: r[k] for k in SAME}, staff_ids=sorted(names)))
+        t.keyed_by_id, t.updated_at = user.id, now_utc()
+        if submit:
+            t.status, t.return_note, t.approved_at, t.approved_by_user_id = "APPROVED", None, now_utc(), user.id
+    db.commit()
+
+
+def _find(db: DB, department_id: int, year: int) -> TeamTna | None:
     return db.scalar(
         select(TeamTna)
-        .options(selectinload(TeamTna.items), joinedload(TeamTna.approved_by), joinedload(TeamTna.keyed_by))
+        .options(selectinload(TeamTna.items), joinedload(TeamTna.keyed_by))
         .where(TeamTna.department_id == department_id, TeamTna.year == year)
     )
 
 
-def _tna_out(t: Tna | TeamTna | None) -> dict | None:
-    if t is None:
-        return None
-    return {**ser(t, {"items": True, "approvedBy": PERSON}), "status": status_of(t)}
+def _iso(d) -> str | None:
+    return d.isoformat(timespec="milliseconds") + "Z" if d else None
 
 
-def _set_status(t: Tna | TeamTna, approver: User | None) -> None:
-    """Approved by `approver`, or waiting when None. Either way it is no longer sent back."""
-    t.status = TnaStatus.APPROVED if approver else TnaStatus.PENDING
-    if isinstance(t, TeamTna):
-        t.status = t.status.value
-    t.approved_at = now_utc() if approver else None
-    t.approved_by_user_id = approver.id if approver else None
-    t.return_note = None
-    t.updated_at = now_utc()
+def _rows(db: DB, people: TnaPeople, year: int) -> list[dict]:
+    """One line per department that has staff (or already has a TNA this year)."""
+    tnas = {t.department_id: t for t in db.scalars(
+        select(TeamTna).options(selectinload(TeamTna.items), joinedload(TeamTna.keyed_by)).where(TeamTna.year == year)).all()}
+    out = []
+    for d in people.departments.values():
+        t, staff, hod = tnas.get(d.id), people.staff(d.id), people.hod(d.id)
+        if not staff and t is None:
+            continue
+        out.append({
+            "departmentId": d.id, "department": d.name, "staffCount": len(staff),
+            "hod": ser(hod, PERSON), "keyers": ser(people.keyers(d.id), PERSON), "chosen": d.id in people.chosen,
+            "status": status_of(t), "items": len(t.items) if t else 0,
+            "keyedBy": t.keyed_by.staff_name if t and t.keyed_by else None,
+            "submittedAt": _iso(t.approved_at) if t else None,
+        })
+    return out
 
 
-def _send_back(t: Tna | TeamTna | None, note: str) -> None:
-    if t is None:
-        raise bad("There is nothing to send back yet.")
-    if not note:
-        raise bad("Write a note saying what needs to change.")
-    _set_status(t, None)
-    t.return_note = note[:2000]
+def _catalogue(db: DB) -> list[dict]:
+    return ser(db.scalars(select(TnaTrainingOption).order_by(TnaTrainingOption.order)).all())
 
 
-def _write_own(db: DB, user_id: int, year: int, rows: list[dict]) -> Tna:
-    tna = db.scalar(select(Tna).where(Tna.user_id == user_id, Tna.year == year))
-    if tna is None:
-        tna = Tna(user_id=user_id, year=year, status=TnaStatus.PENDING)
-        db.add(tna)
-        db.flush()
-    db.execute(delete(TnaItem).where(TnaItem.tna_id == tna.id))
-    for r in rows:
-        db.add(TnaItem(tna_id=tna.id, **{k: v for k, v in r.items() if k != "staff_ids"}))
-    return tna
-
-
-def _write_team(db: DB, people: TnaPeople, department_id: int, year: int, rows: list[dict], keyer: User, version: str) -> TeamTna:
-    team = _team_tna(db, department_id, year)
-    # Several people may key in the same form: don't let one overwrite what another just saved.
-    if version != (ser(team)["updatedAt"] if team else ""):
-        raise bad("Someone else changed this Team TNA while you had it open. Refresh the page and key in your changes again.")
-    allowed = {u.id for u in people.team(department_id)}
-    if team:
-        allowed |= {i for it in team.items for i in it.staff_ids}  # people who moved since stay on old rows
-    for r in rows:
-        r["staff_ids"] = sorted(set(r["staff_ids"]) & allowed)
-        if not r["staff_ids"]:
-            raise bad(f"Tick who needs this training: {r['training']}.")
-    if team is None:
-        team = TeamTna(department_id=department_id, year=year, status="PENDING", keyed_by_id=keyer.id)
-        db.add(team)
-        db.flush()
-    db.execute(delete(TeamTnaItem).where(TeamTnaItem.team_tna_id == team.id))
-    for r in rows:
-        db.add(TeamTnaItem(team_tna_id=team.id, **{**r, "section": r["section"].value, "training_type": r["training_type"].value}))
-    return team
-
-
-def _own_row(people: TnaPeople, u: User, t: Tna | None, me: User, admin: bool) -> dict:
-    a = people.approver(u)
-    return {
-        "type": "own", "key": f"own-{u.id}", "href": f"/tna/team/staff/{u.id}",
-        "departmentId": u.department_id, "department": u.department.name if u.department else None,
-        "userId": u.id, "staffNo": u.staff_no, "staffName": u.staff_name, "people": 1,
-        "tnaId": t.id if t else None, "status": status_of(t), "items": len(t.items) if t else 0,
-        "approver": ser(a, PERSON), "turn": status_of(t) == "PENDING" and (a.id if a else None) == me.id,
-        "submittedAt": t.created_at if t else None, "approvedAt": t.approved_at if t else None,
-        "approvedBy": t.approved_by.staff_name if t and t.approved_by else None,
-        "canReview": admin or (a is not None and a.id == me.id and a.id != u.id),
-    }
-
-
-def _team_row(people: TnaPeople, dep_id: int, t: TeamTna | None, me: User, admin: bool) -> dict:
-    a = people.team_approver(dep_id, t.keyed_by_id if t else None)
-    return {
-        "type": "team", "key": f"team-{dep_id}", "href": f"/tna/team/{dep_id}",
-        "departmentId": dep_id, "department": people.departments[dep_id].name,
-        "userId": None, "staffNo": None, "staffName": None, "people": len(people.team(dep_id)),
-        "tnaId": t.id if t else None, "status": status_of(t), "items": len(t.items) if t else 0,
-        "approver": ser(a, PERSON), "turn": status_of(t) == "PENDING" and (a.id if a else None) == me.id,
-        "submittedAt": t.created_at if t else None, "approvedAt": t.approved_at if t else None,
-        "approvedBy": t.approved_by.staff_name if t and t.approved_by else None,
-        "keyedBy": t.keyed_by.staff_name if t and t.keyed_by else None,
-        "keyers": [k.staff_name for k in people.keyers(dep_id)],
-        "canKey": admin or people.can_key_team(me, dep_id),
-        "canReview": admin or (a is not None and a.id == me.id),
-    }
-
-
-def _all_rows(db: DB, people: TnaPeople, year: int, me: User) -> tuple[list[dict], list[dict]]:
-    admin = can_manage_tna(me)
-    own = {t.user_id: t for t in db.scalars(
-        select(Tna).options(selectinload(Tna.items), joinedload(Tna.approved_by)).where(Tna.year == year)).all()}
-    teams = {t.department_id: t for t in db.scalars(
-        select(TeamTna)
-        .options(selectinload(TeamTna.items), joinedload(TeamTna.approved_by), joinedload(TeamTna.keyed_by))
-        .where(TeamTna.year == year)).all()}
-    own_rows = [_own_row(people, u, own.get(u.id), me, admin) for u in people.users.values()
-                if people.kind(u) == "own" or u.id in own]
-    team_rows = [_team_row(people, d, teams.get(d), me, admin) for d in people.departments
-                 if d in teams or d in set(people.team_departments())]
-    return own_rows, team_rows
-
-
-def _dates(rows: list[dict]) -> list[dict]:
-    return [{**r, **{k: r[k].isoformat(timespec="milliseconds") + "Z" if r[k] else None
-                     for k in ("submittedAt", "approvedAt")}} for r in rows]
+def _access(people: TnaPeople, department_id: int, user: User) -> None:
+    if department_id not in people.departments:
+        raise HTTPException(404, "Department not found.")
+    if not can_manage_tna(user) and not people.can_key(user.id, department_id):
+        raise HTTPException(403, "You don't key in the TNA of this department.")
 
 
 # ---------- Page data ----------
 
 
 @router.get("/admin")
-def admin_overview(year: int, db: DB, user: TnaAdmin):
-    """Everything the admin TNA page needs for the given year, and every training need for the Excel report."""
+def admin_overview(year: int, db: DB, _: TnaAdmin):
+    """HR: every department, and every training need for the Excel report."""
     people = TnaPeople(db)
-    own_rows, team_rows = _all_rows(db, people, year, user)
-    info = {(r["type"], r["tnaId"]): r for r in _dates(own_rows + team_rows) if r["tnaId"]}
-    report = []
-    for i in db.scalars(select(TnaItem).join(Tna).options(joinedload(TnaItem.tna).joinedload(Tna.user).joinedload(User.department),
-                                                          joinedload(TnaItem.tna).joinedload(Tna.approved_by))
-                        .where(Tna.year == year).order_by(TnaItem.tna_id, TnaItem.order)).unique().all():
-        u, r = i.tna.user, info.get(("own", i.tna_id), {})
-        # Someone who has left since isn't in the list any more, but their needs stay in the report.
-        report.append({**ser(i), "type": "own", "department": u.department.name if u.department else None,
-                       "staffNo": u.staff_no, "staffName": u.staff_name, "people": 1, "names": u.staff_name,
-                       "status": status_of(i.tna), "submittedAt": r.get("submittedAt"), "approvedAt": r.get("approvedAt"),
-                       "approvedBy": r.get("approvedBy")})
-    teams = db.scalars(select(TeamTna).options(selectinload(TeamTna.items)).where(TeamTna.year == year)).all()
+    rows = _rows(db, people, year)
+    by_dept = {r["departmentId"]: r for r in rows}
     names = dict(db.execute(select(User.id, User.staff_name)).all())
-    for t in teams:
-        r = info[("team", t.id)]
+    report = []
+    for t in db.scalars(select(TeamTna).options(selectinload(TeamTna.items)).where(TeamTna.year == year)).all():
+        r = by_dept[t.department_id]
         for i in t.items:
-            report.append({**ser(i), "type": "team", "department": r["department"], "staffNo": None, "staffName": "Team TNA",
-                           "people": len(i.staff_ids), "names": ", ".join(sorted(names.get(s, "?") for s in i.staff_ids)),
-                           **{k: r[k] for k in ("status", "submittedAt", "approvedAt", "approvedBy")}})
-    return {
-        "departments": [{"id": d.id, "name": d.name, "hod": ser(people.hod(d.id), PERSON)} for d in people.departments.values()],
-        "rows": _dates(own_rows + team_rows),
-        "reportItems": report,
-    }
+            report.append({
+                **ser(i), "department": r["department"], "keyedBy": r["keyedBy"], "status": r["status"],
+                "submittedAt": r["submittedAt"], "people": len(i.staff_ids),
+                "names": ", ".join(sorted(names.get(s, "?") for s in i.staff_ids)),
+            })
+    return {"rows": rows, "reportItems": sorted(report, key=lambda i: i["department"])}
 
 
 @router.get("/home")
 def home(year: int, db: DB, user: CurrentUser):
-    """What a staff member sees: their own TNA, Team TNAs they key in, and what waits for their approval."""
+    """One form for every department this person still has to submit, and the rest of their departments.
+    For everyone else: who does it for theirs."""
     people = TnaPeople(db)
-    me = people.users.get(user.id, user)
-    kind = people.kind(me)
-    own_rows, team_rows = _all_rows(db, people, year, user)
-    covers = people.keyers(me.department_id) if kind == "team" else []
+    mine = [r for r in _rows(db, people, year) if people.can_key(user.id, r["departmentId"])]
+    # A HOD's department that HR gave to someone else is listed, but not in the HOD's form.
+    todo = [r["departmentId"] for r in mine
+            if r["status"] != "SUBMITTED" and any(k["id"] == user.id for k in r["keyers"])]
     return {
-        "kind": kind,
-        "isHod": user.is_hod,
-        "tna": _tna_out(_own_tna(db, user.id, year)),
-        "approver": ser(people.approver(me), PERSON),
-        "coveredBy": ser(covers, PERSON),
-        "teams": _dates([r for r in team_rows if people.can_key_team(me, r["departmentId"])]),
-        "approvals": _dates([r for r in own_rows if r["canReview"]]
-                            + [r for r in team_rows if r["canReview"] and not people.can_key_team(me, r["departmentId"])]),
-        "canPickReps": user.is_hod and any(d.hod_user_id == user.id for d in people.departments.values()),
-        "trainingOptions": _options(db),
+        "departments": [r for r in mine if r["departmentId"] not in todo],
+        "form": _form_out(db, people, todo, year) if todo else None,
+        "trainingOptions": _catalogue(db) if todo else [],
+        "keyedInBy": ser(people.keyers(user.department_id), PERSON) if not mine else [],
     }
 
 
@@ -271,169 +226,72 @@ def options(db: DB, _: TnaAdmin):
 
 @router.get("/summary")
 def summary(year: int, db: DB, _: TnaAdmin, departmentId: int | None = None):
-    q = select(TnaItem.section, TnaItem.training_type).join(Tna).where(Tna.year == year)
-    tq = select(TeamTnaItem.section, TeamTnaItem.training_type).join(TeamTna).where(TeamTna.year == year)
+    q = select(TeamTnaItem.section, TeamTnaItem.training_type).join(TeamTna).where(TeamTna.year == year)
     if departmentId:
-        q = q.join(User, User.id == Tna.user_id).where(User.department_id == departmentId)
-        tq = tq.where(TeamTna.department_id == departmentId)
+        q = q.where(TeamTna.department_id == departmentId)
     return {
         "departments": ser(db.scalars(select(Department).order_by(Department.name)).all(), ("id", "name")),
-        "items": [{"section": s.value, "trainingType": t.value} for s, t in db.execute(q).all()]
-        + [{"section": s, "trainingType": t} for s, t in db.execute(tq).all()],
+        "items": [{"section": s, "trainingType": t} for s, t in db.execute(q).all()],
     }
 
 
-# ---------- Own TNA ----------
+# ---------- The form ----------
 
 
-@router.post("")
-def save_tna(form: Form, db: DB, user: CurrentUser):
-    """Keying in your own: goes to the HOD (or supervisor). A HOD's own is approved straight away."""
+@router.get("/department/{department_id}")
+def department_tna(department_id: int, year: int, db: DB, user: CurrentUser):
     people = TnaPeople(db)
-    me = people.users.get(user.id, user)
-    if people.kind(me) != "own":
-        raise bad("Your training needs are keyed in by your supervisor, not by you.")
-    year, rows = _year(form), _read_items(form)
-    old = db.scalar(select(Tna).where(Tna.user_id == user.id, Tna.year == year))
-    if old and old.status == TnaStatus.APPROVED and not user.is_hod:
-        raise bad(LOCKED)
-    _set_status(_write_own(db, user.id, year, rows), user if user.is_hod else None)
-    db.commit()
-    return {"ok": True}
-
-
-def _staff_for_review(db: DB, people: TnaPeople, user_id: int, user: User) -> User:
-    u = people.users.get(user_id)
-    if u is None:
-        raise HTTPException(404, "Staff member not found.")
-    a = people.approver(u)
-    if not can_manage_tna(user) and (a is None or a.id != user.id or u.id == user.id):
-        raise HTTPException(403, "You can only open the TNA of staff you approve.")
-    return u
-
-
-@router.get("/staff/{user_id}")
-def staff_tna(user_id: int, year: int, db: DB, user: CurrentUser):
-    """One person's TNA for whoever approves it (it may not exist yet: they can key it in for them)."""
-    people = TnaPeople(db)
-    u = _staff_for_review(db, people, user_id, user)
+    _access(people, department_id, user)
+    t = _find(db, department_id, year)
     return {
-        "user": ser(u, {"department": ("id", "name")}),
-        "approver": ser(people.approver(u), PERSON),
-        "tna": _tna_out(_own_tna(db, user_id, year)),
-        "trainingOptions": _options(db),
-    }
-
-
-@router.post("/staff/{user_id}/review")
-def review_tna(user_id: int, form: Form, db: DB, user: CurrentUser):
-    """Approve (with the reviewer's changes) or send back with a note. Also reopens an approved one."""
-    _staff_for_review(db, TnaPeople(db), user_id, user)
-    year = _year(form)
-    if fstr(form, "action") == "return":
-        _send_back(_own_tna(db, user_id, year), fstr(form, "note").strip())
-    else:
-        _set_status(_write_own(db, user_id, year, _read_items(form)), user)
-    db.commit()
-    return {"ok": True}
-
-
-# ---------- Team TNA ----------
-
-
-def _team_access(people: TnaPeople, department_id: int, t: TeamTna | None, user: User) -> tuple[bool, bool]:
-    """(may key in, may approve)"""
-    if department_id not in people.departments:
-        raise HTTPException(404, "Department not found.")
-    admin = can_manage_tna(user)
-    a = people.team_approver(department_id, t.keyed_by_id if t else None)
-    key, review = admin or people.can_key_team(user, department_id), admin or (t is not None and a is not None and a.id == user.id)
-    if not key and not review:
-        raise HTTPException(403, "You can't open this Team TNA.")
-    return key, review
-
-
-@router.get("/team/{department_id}")
-def team_tna(department_id: int, year: int, db: DB, user: CurrentUser):
-    people = TnaPeople(db)
-    t = _team_tna(db, department_id, year)
-    key, review = _team_access(people, department_id, t, user)
-    team = people.team(department_id)
-    extra = {i for it in (t.items if t else []) for i in it.staff_ids} - {u.id for u in team}
-    moved = db.scalars(select(User).where(User.id.in_(extra)).order_by(User.staff_name)).all() if extra else []
-    hod = people.hod(department_id)
-    return {
-        "department": ser(people.departments[department_id], ("id", "name")),
-        "tna": _tna_out(t),
+        "form": _form_out(db, people, [department_id], year),
+        "status": status_of(t),
         "keyedBy": ser(t.keyed_by, PERSON) if t else None,
-        "approver": ser(people.team_approver(department_id, t.keyed_by_id if t else user.id), PERSON),
-        "members": ser(team, PERSON) + ser(moved, PERSON),
-        "canKey": key,
-        "canReview": review,
-        "selfApproves": hod is not None and hod.id == user.id,
-        "trainingOptions": _options(db),
+        "submittedAt": _iso(t.approved_at) if t else None,
+        "canReopen": can_manage_tna(user) and status_of(t) == "SUBMITTED",
+        "trainingOptions": _catalogue(db),
     }
 
 
-@router.post("/team/{department_id}")
-def save_team_tna(department_id: int, form: Form, db: DB, user: CurrentUser):
-    people = TnaPeople(db)
-    year, rows = _year(form), _read_items(form)
-    old = _team_tna(db, department_id, year)
-    key, _ = _team_access(people, department_id, old, user)
-    if not key:
-        raise HTTPException(403, "You can't key in this Team TNA.")
-    hod = people.hod(department_id)
-    is_hod = hod is not None and hod.id == user.id
-    if old and old.status == "APPROVED" and not is_hod:
-        raise bad(LOCKED)
-    t = _write_team(db, people, department_id, year, rows, user, fstr(form, "version"))
-    t.keyed_by_id = user.id
-    _set_status(t, user if is_hod else None)
+@router.post("/form")
+def save_form(form: Form, db: DB, user: CurrentUser):
+    """Saves the form for every department in `versions` ({department id: version it was opened with})."""
+    _save_form(db, TnaPeople(db), form, user)
+    return {"ok": True}
+
+
+class ReopenIn(BaseModel):
+    year: int
+    note: str = ""
+
+
+@router.post("/department/{department_id}/reopen")
+def reopen_department_tna(department_id: int, body: ReopenIn, db: DB, _: TnaAdmin):
+    t = _find(db, department_id, body.year)
+    if status_of(t) != "SUBMITTED":
+        raise bad("Only a submitted TNA can be reopened.")
+    note = body.note.strip()[:2000]
+    if not note:
+        raise bad("Write a note saying what needs to change.")
+    t.status, t.return_note, t.approved_at, t.approved_by_user_id, t.updated_at = "PENDING", note, None, None, now_utc()
     db.commit()
     return {"ok": True}
 
 
-@router.post("/team/{department_id}/review")
-def review_team_tna(department_id: int, form: Form, db: DB, user: CurrentUser):
-    people = TnaPeople(db)
-    year = _year(form)
-    old = _team_tna(db, department_id, year)
-    _, review = _team_access(people, department_id, old, user)
-    if not review:
-        raise HTTPException(403, "You can't approve this Team TNA.")
-    if fstr(form, "action") == "return":
-        _send_back(old, fstr(form, "note").strip())
-    else:
-        _set_status(_write_team(db, people, department_id, year, _read_items(form), user, fstr(form, "version")), user)
-    db.commit()
-    return {"ok": True}
-
-
-# ---------- Representatives ----------
-
-
-def _rep_departments(people: TnaPeople, user: User) -> list[int]:
-    """Admin: every department with factory staff. HOD: their own."""
-    return [d for d in people.team_departments() if can_manage_tna(user) or people.departments[d].hod_user_id == user.id]
+# ---------- Who keys in (HR) ----------
 
 
 @router.get("/representatives")
-def representatives(db: DB, user: CurrentUser):
+def representatives(db: DB, _: TnaAdmin):
     people = TnaPeople(db)
-    if not can_manage_tna(user) and not user.is_hod:
-        raise HTTPException(403, "Only HR and HODs choose who keys in a Team TNA.")
-    rows = []
-    for d in _rep_departments(people, user):
-        hod, keyers = people.hod(d), people.keyers(d)
-        # Without a HOD, the supervisor of whoever keys it in approves.
-        approvers = {a.id: a for k in keyers if (a := people.team_approver(d, k.id))}
-        rows.append({
-            "id": d, "name": people.departments[d].name, "team": len(people.team(d)),
-            "hasHod": hod is not None, "approvers": ser(list(approvers.values()), PERSON),
-            "keyers": ser(keyers, PERSON), "chosen": bool(people.reps.get(d)),
-        })
-    return {"departments": rows, "staff": ser(list(people.users.values()), PERSON)}
+    return {
+        "departments": [
+            {"id": d.id, "name": d.name, "staffCount": len(people.staff(d.id)), "hod": ser(people.hod(d.id), PERSON),
+             "keyers": ser(people.keyers(d.id), PERSON), "chosen": d.id in people.chosen}
+            for d in people.departments.values() if people.staff(d.id)
+        ],
+        "staff": ser([u for u in people.users.values() if not can_manage_tna(u)], PERSON),
+    }
 
 
 class RepsIn(BaseModel):
@@ -441,17 +299,17 @@ class RepsIn(BaseModel):
 
 
 @router.put("/representatives/{department_id}")
-def set_representatives(department_id: int, body: RepsIn, db: DB, user: CurrentUser):
-    """The complete list of who keys in this Team TNA. Empty = back to the supervisors."""
+def set_representatives(department_id: int, body: RepsIn, db: DB, _: TnaAdmin):
+    """The complete list of who keys in this department's TNA. Empty = the HOD."""
     people = TnaPeople(db)
-    if department_id not in _rep_departments(people, user):
-        raise HTTPException(403, "You can't choose who keys in for this department.")
+    if department_id not in people.departments:
+        raise HTTPException(404, "Department not found.")
     wanted = set(body.userIds)
     if not wanted <= people.users.keys():
         raise bad("Choose active staff only.")
-    # The same people as the supervisors = the normal list, so it keeps following HR Master.
-    if wanted == {s.id for s in people.team_supervisors(department_id)}:
-        wanted = set()
+    hod = people.hod(department_id)
+    if hod and wanted == {hod.id}:
+        wanted = set()  # just the HOD = the normal setting, so it keeps following Organization
     db.execute(delete(TnaRepresentative).where(TnaRepresentative.department_id == department_id))
     for i in sorted(wanted):
         db.add(TnaRepresentative(department_id=department_id, user_id=i))

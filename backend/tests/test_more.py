@@ -1,7 +1,6 @@
 """Functional tests for everything the module tests didn't already cover.
 All inside a rolled-back transaction; storage is faked."""
 
-import json
 from datetime import datetime, timedelta
 
 import bcrypt
@@ -27,7 +26,6 @@ from app.models import (
 )
 from app.security import COOKIE_NAME, create_session_token
 from tests.conftest import login_as
-from tests.test_tna_staff import ensure_tna_tables
 
 T_FORM = {"title": "t", "program": "INTX", "platform": "ONLINE", "function": "LEADERSHIP", "venue": "v",
           "startDate": "2026-06-01", "endDate": "2026-06-01", "startTime": "09:00", "endTime": "13:30", "trainer": "x"}
@@ -365,23 +363,6 @@ def test_quiz_max_attempts(client, db, admin, staff_user):
 
 
 # ---------------- TNA / Requisition / Dashboard ----------------
-
-def test_tna_bad_payload_and_summary_filter(client, db, admin):
-    ensure_tna_tables(db)
-    hod = db.query(User).filter(User.is_hod.is_(True), User.status == StaffStatus.ACTIVE).first()
-    login_as(client, hod)
-    r = client.post("/api/tna", data={"year": "2032", "payload": json.dumps([{"section": "ESG"}])})
-    assert r.status_code == 400 and "invalid" in r.json()["detail"]
-    client.post("/api/tna", data={"year": "2032", "payload": json.dumps([{"section": "SELF", "order": 0, "problemStatement": "p",
-                "training": "t", "targetSkill": 3, "currentSkill": 1, "trainingType": "COACHING", "monthApply": "JAN"}])})
-    login_as(client, admin)
-    assert client.get("/api/tna/summary", params={"year": 2032, "departmentId": hod.department_id}).json()["items"] == [
-        {"section": "SELF", "trainingType": "COACHING"}]
-    other_dept = db.query(Department).filter(Department.id != hod.department_id).first()
-    assert client.get("/api/tna/summary", params={"year": 2032, "departmentId": other_dept.id}).json()["items"] == []
-    login_as(client, hod)
-    assert client.get("/api/tna/admin", params={"year": 2032}).status_code == 403
-
 
 def test_requisition_validation_brochure_and_permissions(client, db, admin, fake_storage):
     member = db.query(User).filter(User.hod_id.isnot(None), User.status == StaffStatus.ACTIVE, User.is_hod.is_(False)).first()

@@ -34,7 +34,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         canManageElearning={canManageElearning(session)}
         canManageTna={canManageTna(session)}
         isSupervisor={supervisor}
-        hasTnaTeam={session.hasTnaTeam}
         isElearningCreator={session.roleType === "CREATOR"}
         isHod={session.isHod}
         staffName={session.staffName}

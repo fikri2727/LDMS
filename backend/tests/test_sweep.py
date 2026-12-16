@@ -125,8 +125,7 @@ def _fill(path: str, ids: dict, real: bool) -> str:
 QUERY = {  # required query params for some endpoints
     "/api/tna/admin": "?year=2026",
     "/api/tna/home": "?year=2026",
-    "/api/tna/staff/{user_id}": "?year=2026",
-    "/api/tna/team/{department_id}": "?year=2026",
+    "/api/tna/department/{department_id}": "?year=2026",
     "/api/tna/summary": "?year=2026",
     "/api/tna/options": "?section=ESG",
     "/api/elearning/modules/{module_id}/lessons": "?type=SLIDE",

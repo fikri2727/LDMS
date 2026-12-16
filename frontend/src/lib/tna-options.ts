@@ -112,7 +112,7 @@ export const TNA_MONTHS = [
   "Dec",
 ];
 
-export const TNA_MAX_TASKS_PER_SECTION = 3;
+export const TNA_MAX_TASKS_PER_SECTION = 10;
 
 export const TNA_SECTION_SHORT_LABELS: Record<TnaSectionKey, string> = {
   ESG: "ESG",
@@ -124,14 +124,15 @@ export const TNA_SECTION_SHORT_LABELS: Record<TnaSectionKey, string> = {
   SPECIAL: "Special Project",
 };
 
+/** One colour each. The order keeps neighbouring slices easy to tell apart, also for colour-blind readers. */
 export const TNA_SECTION_COLORS: Record<TnaSectionKey, string> = {
-  ESG: "#46BEA2",
-  SELF: "#6D3ECD",
-  LEAD: "#8A8D94",
-  DATA: "#46BEA2",
-  FUNCTIONAL: "#6D3ECD",
-  BUSINESS: "#8A8D94",
-  SPECIAL: "#46BEA2",
+  ESG: "#2A78D6",
+  SELF: "#EB6834",
+  LEAD: "#1BAF7A",
+  DATA: "#EDA100",
+  FUNCTIONAL: "#E87BA4",
+  BUSINESS: "#008300",
+  SPECIAL: "#4A3AA7",
 };
 
 export const TNA_TRAINING_TYPE_SHORT_LABELS: Record<string, string> = {
@@ -140,10 +141,11 @@ export const TNA_TRAINING_TYPE_SHORT_LABELS: Record<string, string> = {
   OJT: "On Job Training",
 };
 
+/** Same colour order as the sections. */
 export const TNA_TRAINING_TYPE_COLORS: Record<string, string> = {
-  EXTERNAL: "#46BEA2",
-  COACHING: "#6D3ECD",
-  OJT: "#8A8D94",
+  EXTERNAL: "#2A78D6",
+  COACHING: "#EB6834",
+  OJT: "#1BAF7A",
 };
 
 export interface TnaRowState {
@@ -154,7 +156,9 @@ export interface TnaRowState {
   current: number;
   type: string;
   month: string;
-  /** Team TNA only: User ids of who needs this training. */
+  /** Which departments it is for, when the form covers several. Empty = all of them. */
+  departmentIds: number[];
+  /** User ids of who needs this training (optional). */
   staffIds: number[];
 }
 
@@ -167,7 +171,7 @@ export function emptyTnaFormState(): TnaFormState {
 }
 
 export function defaultTnaRow(): TnaRowState {
-  return { problem: "", training: "", trainingOther: "", target: 3, current: 1, type: "OJT", month: "Jan", staffIds: [] };
+  return { problem: "", training: "", trainingOther: "", target: 3, current: 1, type: "OJT", month: "Jan", departmentIds: [], staffIds: [] };
 }
 
 /** A brand-new TNA (no submission yet) starts with one blank task row per section, matching the legacy form. */
@@ -180,7 +184,7 @@ export function defaultTnaFormState(): TnaFormState {
 /** A row nobody touched: not required, and left out when saving. */
 export const isBlankRow = (r: TnaRowState) => !r.problem.trim() && !r.training && !r.staffIds.length;
 
-/** One saved training need, from a personal TNA or a Team TNA. */
+/** One saved training need. */
 export interface SavedTnaItem {
   section: TnaSectionKey;
   problemStatement: string;
@@ -189,7 +193,8 @@ export interface SavedTnaItem {
   currentSkill: number;
   trainingType: string;
   monthApply: string;
-  staffIds?: number[];
+  departmentIds: number[];
+  staffIds: number[];
 }
 
 /** The form as saved; nothing saved yet = one blank row per section. */
@@ -205,7 +210,8 @@ export function tnaFormState(items: SavedTnaItem[] | null | undefined): TnaFormS
       current: i.currentSkill,
       type: i.trainingType,
       month: i.monthApply,
-      staffIds: i.staffIds ?? [],
+      departmentIds: i.departmentIds,
+      staffIds: i.staffIds,
     });
   return state;
 }

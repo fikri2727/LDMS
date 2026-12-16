@@ -138,23 +138,14 @@ const TUTORIALS: { path: RegExp; steps: TutorialStep[] }[] = [
     path: /^\/tna$/,
     steps: [
       {
+        except: "hod",
         title: "Training Need Analysis",
-        text: "Tell us once a year which training you need. Your HOD (or your supervisor, if your department has no HOD) checks and approves it.",
+        text: "Your HOD fills this in once a year for the whole department. Tell them which training you need.",
       },
       {
-        target: "tna-scale",
-        title: "Skill levels",
-        text: "Use this table to choose the skill levels from 1 to 5.",
-      },
-      {
-        target: "tna-section",
-        title: "Add your tasks",
-        text: "Fill in the problem, training, skill levels, how it will be achieved and when. Leave a section empty if you need nothing there. Each section allows up to 3 tasks.",
-      },
-      {
-        target: "form-submit",
-        title: "Send it",
-        text: "Click to send it for approval. You can still change it until it is approved.",
+        only: "hod",
+        title: "Training Need Analysis",
+        text: "Fill in one form a year for all the departments you head. Each training is for all of them unless you change it. You can save a draft and finish it later; after you submit, only HR can reopen it.",
       },
     ],
   },

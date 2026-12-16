@@ -9,11 +9,10 @@ import type { TnaPerson } from "@/components/training/TnaParts";
 export interface KeyerDepartment {
   id: number;
   name: string;
-  team: number;
-  hasHod: boolean;
-  approvers: TnaPerson[];
+  staffCount: number;
+  hod: TnaPerson | null;
   keyers: TnaPerson[];
-  /** Chosen by hand; false = the supervisors from HR Master. */
+  /** Chosen by HR; false = the HOD from Organization. */
   chosen: boolean;
 }
 
@@ -30,26 +29,19 @@ function Department({ d, options }: { d: KeyerDepartment; options: SearchableOpt
     });
   }
 
-  function remove(id: number) {
-    if (ids.length === 1) setError("Somebody has to key it in. Add the new person first, then remove this one.");
-    else save(ids.filter((i) => i !== id));
-  }
-
   return (
     <div className="grid gap-4 border-b border-border p-4 last:border-b-0 md:grid-cols-[1fr_2fr]">
       <div>
         <p className="font-medium text-text-primary">{d.name}</p>
-        <p className="text-xs text-text-muted">{d.team} factory staff</p>
-        <p className="mt-2 text-xs text-text-muted">Approver</p>
+        <p className="text-xs text-text-muted">{d.staffCount} staff</p>
+        <p className="mt-2 text-xs text-text-muted">HOD</p>
         <p className="text-sm text-text-secondary">
-          {d.approvers.map((a) => a.staffName).join(" or ") || "HR"}
-          {d.hasHod ? " (HOD)" : ""}
+          {d.hod?.staffName ?? <span className="text-amber-700">Not set. Choose someone here, or set the HOD in Organization.</span>}
         </p>
-        {!d.hasHod && <p className="text-xs text-amber-700">No HOD set, so the supervisor of whoever keys it in approves.</p>}
       </div>
       <div>
         <p className="mb-1 text-xs text-text-muted">
-          Keys in the Team TNA · {d.chosen ? "chosen by you" : "supervisors from HR Master"}
+          Keys in the TNA · {d.chosen ? "chosen by HR" : d.hod ? "the HOD" : "nobody yet"}
           {d.chosen && (
             <button
               type="button"
@@ -57,7 +49,7 @@ function Department({ d, options }: { d: KeyerDepartment; options: SearchableOpt
               onClick={() => save([])}
               className="ml-2 font-medium text-primary-dark hover:underline disabled:opacity-60"
             >
-              Back to the supervisors
+              Back to the HOD
             </button>
           )}
         </p>
@@ -65,18 +57,20 @@ function Department({ d, options }: { d: KeyerDepartment; options: SearchableOpt
           {d.keyers.map((k) => (
             <span
               key={k.id}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 py-1 pl-3 pr-1.5 text-xs font-medium text-primary-dark"
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 py-1 px-3 text-xs font-medium text-primary-dark"
             >
               {k.staffName} ({k.staffNo})
+              {d.chosen && (
               <button
                 type="button"
                 disabled={pending}
                 aria-label={`Remove ${k.staffName}`}
-                onClick={() => remove(k.id)}
+                onClick={() => save(ids.filter((i) => i !== k.id))}
                 className="rounded-full p-0.5 hover:bg-white hover:text-rose-600"
               >
                 <X size={13} />
               </button>
+              )}
             </span>
           ))}
         </div>
@@ -88,9 +82,9 @@ function Department({ d, options }: { d: KeyerDepartment; options: SearchableOpt
             options={options.filter((o) => !ids.includes(Number(o.value)))}
             value=""
             onChange={(v) => {
-              if (v) save([...ids, Number(v)]);
+              if (v) save(d.chosen ? [...ids, Number(v)] : [Number(v)]);
             }}
-            placeholder={pending ? "Saving..." : "Add someone (name or staff no.)"}
+            placeholder={pending ? "Saving..." : d.chosen ? "Add another person" : "Choose someone else (name or staff no.)"}
             disabled={pending}
           />
         </div>
@@ -107,9 +101,6 @@ export function TnaKeyers({ departments, staff }: { departments: KeyerDepartment
       {departments.map((d) => (
         <Department key={d.id} d={d} options={options} />
       ))}
-      {departments.length === 0 && (
-        <p className="px-4 py-6 text-center text-sm text-text-muted">None of your departments has factory staff.</p>
-      )}
     </div>
   );
 }

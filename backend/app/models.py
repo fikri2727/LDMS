@@ -649,7 +649,7 @@ class TnaItem(Base):
 
 
 class TnaRepresentative(Base):
-    """Who keys in a department's Team TNA, when chosen by hand. No rows = the supervisors do. Can't approve."""
+    """Who keys in a department's TNA, when HR chose someone. No rows = the HOD does."""
 
     __tablename__ = "TnaRepresentative"
 
@@ -662,14 +662,14 @@ class TnaRepresentative(Base):
 
 
 class TeamTna(Base):
-    """One TNA per department and year for its factory staff, who don't key in their own."""
+    """The TNA of one department for one year, keyed in by its HOD (or whoever HR chose)."""
 
     __tablename__ = "TeamTna"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     department_id: Mapped[int] = mapped_column("departmentId", ForeignKey("Department.id", ondelete="CASCADE"))
     year: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(Text, default="PENDING")  # PENDING / APPROVED
+    status: Mapped[str] = mapped_column(Text, default="PENDING")  # PENDING = draft, APPROVED = submitted
     return_note: Mapped[str | None] = mapped_column("returnNote", Text)
     keyed_by_id: Mapped[int | None] = mapped_column("keyedById", ForeignKey("User.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime | None] = mapped_column("approvedAt", DateTime)
@@ -680,7 +680,7 @@ class TeamTna(Base):
     keyed_by: Mapped[User | None] = relationship(foreign_keys=[keyed_by_id])
     approved_by: Mapped[User | None] = relationship(foreign_keys=[approved_by_user_id])
     items: Mapped[list["TeamTnaItem"]] = relationship(
-        order_by="TeamTnaItem.order", passive_deletes=True, cascade="all, delete-orphan"
+        order_by="TeamTnaItem.id", passive_deletes=True, cascade="all, delete-orphan"
     )
 
 

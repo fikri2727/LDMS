@@ -4,34 +4,28 @@ import { revalidatePath } from "next/cache";
 import { api, guard } from "@/lib/api";
 import type { TnaSection } from "@/lib/db-types";
 
-/** Keying in your own TNA. `formData.payload` = the rows as JSON. */
-export async function saveTna(year: number, formData: FormData) {
+/**
+ * The TNA form: draft or submit (`formData.action`) for every department in `versions`.
+ * The versions stop two people overwriting each other.
+ */
+export async function saveTnaForm(year: number, versions: Record<number, string>, formData: FormData) {
   return guard(async () => {
     formData.set("year", String(year));
-    await api.post("/api/tna", formData);
-    revalidatePath("/tna");
-  });
-}
-
-/** The approver: approve (with their changes) or send back with a note. */
-export async function reviewTna(userId: number, year: number, formData: FormData) {
-  return guard(async () => {
-    formData.set("year", String(year));
-    await api.post(`/api/tna/staff/${userId}/review`, formData);
+    formData.set("versions", JSON.stringify(versions));
+    await api.post("/api/tna/form", formData);
     revalidatePath("/tna", "layout");
   });
 }
 
-/** Team TNA: key in, or (review) approve / send back. `version` stops two people overwriting each other. */
-export async function saveTeamTna(departmentId: number, year: number, version: string, review: boolean, formData: FormData) {
+/** HR: open a submitted TNA again. */
+export async function reopenDepartmentTna(departmentId: number, year: number, note: string) {
   return guard(async () => {
-    formData.set("year", String(year));
-    formData.set("version", version);
-    await api.post(`/api/tna/team/${departmentId}${review ? "/review" : ""}`, formData);
+    await api.post(`/api/tna/department/${departmentId}/reopen`, { year, note });
     revalidatePath("/tna", "layout");
   });
 }
 
+/** HR: who keys in this department's TNA. Empty = the HOD. */
 export async function setTnaRepresentatives(departmentId: number, userIds: number[]) {
   return guard(async () => {
     await api.put(`/api/tna/representatives/${departmentId}`, { userIds });

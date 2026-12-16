@@ -34,5 +34,4 @@ class SessionOut(CamelModel):
     department: str | None
     password_is_default: bool
     is_supervisor: bool
-    has_tna_team: bool
     permissions: dict[str, bool]

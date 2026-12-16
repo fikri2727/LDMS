@@ -20,97 +20,12 @@ import {
   trainingLabel,
   trainingToSave,
 } from "@/lib/tna-options";
+import { TnaWho, type TeamMember, type TnaDepartment } from "@/components/training/TnaWho";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 
 export type { TnaRowState, TnaFormState };
 
-export interface TeamMember {
-  id: number;
-  staffNo: string;
-  staffName: string;
-}
-
 type SaveResult = void | { actionError: string };
-
-/** Team TNA: who needs this training. "Whole team" or ticked one by one. */
-function StaffPicker({
-  members,
-  value,
-  readOnly,
-  onChange,
-}: {
-  members: TeamMember[];
-  value: number[];
-  readOnly: boolean;
-  onChange: (ids: number[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const chosen = new Set(value);
-  const all = members.length > 0 && members.every((m) => chosen.has(m.id));
-  const needle = q.trim().toUpperCase();
-  const shown = members.filter((m) => !needle || m.staffName.toUpperCase().includes(needle) || m.staffNo.includes(needle));
-  const names = members.filter((m) => chosen.has(m.id)).map((m) => m.staffName);
-
-  return (
-    <div className="rounded-xl bg-gray-50 px-3 py-2">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="font-medium text-text-primary">Who needs it?</span>
-        {!readOnly && (
-          <>
-            <label className="flex items-center gap-1.5 text-text-secondary">
-              <input
-                type="checkbox"
-                checked={all}
-                onChange={(e) => onChange(e.target.checked ? members.map((m) => m.id) : [])}
-                className="accent-primary-dark"
-              />
-              Whole team ({members.length})
-            </label>
-            <button type="button" onClick={() => setOpen(!open)} className="text-xs font-medium text-primary-dark hover:underline">
-              {open ? "Hide names" : "Choose by name"}
-            </button>
-          </>
-        )}
-        <span className={`text-xs ${names.length ? "text-text-secondary" : "font-medium text-amber-700"}`}>
-          {all
-            ? "Whole team"
-            : names.length
-              ? `${names.length} staff: ${names.slice(0, 4).join(", ")}${names.length > 4 && !readOnly ? ` and ${names.length - 4} more` : names.length > 4 ? `, ${names.slice(4).join(", ")}` : ""}`
-              : "Nobody ticked yet"}
-        </span>
-      </div>
-      {open && !readOnly && (
-        <div className="mt-2">
-          {members.length > 8 && (
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Find a name or staff no."
-              className="mb-2 w-full max-w-xs rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm"
-            />
-          )}
-          <div className="grid max-h-56 gap-x-4 gap-y-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
-            {shown.map((m) => (
-              <label key={m.id} className="flex items-center gap-2 text-sm text-text-secondary">
-                <input
-                  type="checkbox"
-                  checked={chosen.has(m.id)}
-                  onChange={(e) => onChange(e.target.checked ? [...value, m.id] : value.filter((i) => i !== m.id))}
-                  className="accent-primary-dark"
-                />
-                <span className="truncate">
-                  {m.staffName} <span className="text-text-muted">({m.staffNo})</span>
-                </span>
-              </label>
-            ))}
-            {shown.length === 0 && <p className="text-xs text-text-muted">No staff match.</p>}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function TrainingSelect({
   options,
@@ -162,16 +77,18 @@ function SectionTable({
   options,
   rows,
   readOnly,
+  departments,
   members,
   onChange,
 }: {
   options: string[] | TnaOptionGroup[];
   rows: TnaRowState[];
   readOnly: boolean;
-  members?: TeamMember[];
+  departments: TnaDepartment[];
+  members: TeamMember[];
   onChange: (rows: TnaRowState[]) => void;
 }) {
-  const max = members ? 10 : TNA_MAX_TASKS_PER_SECTION;
+  const max = TNA_MAX_TASKS_PER_SECTION;
 
   function updateRow(idx: number, patch: Partial<TnaRowState>) {
     onChange(rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
@@ -321,15 +238,17 @@ function SectionTable({
                       </td>
                     )}
                   </tr>
-                  {members && (
+                  {members.length > 0 && (
                     <tr className="border-t-0!">
                       <td />
                       <td colSpan={readOnly ? 7 : 8} className="px-3 pb-3">
-                        <StaffPicker
+                        <TnaWho
+                          departments={departments}
                           members={members}
-                          value={row.staffIds}
+                          departmentIds={row.departmentIds}
+                          staffIds={row.staffIds}
                           readOnly={readOnly}
-                          onChange={(staffIds) => updateRow(idx, { staffIds })}
+                          onChange={(patch) => updateRow(idx, patch)}
                         />
                       </td>
                     </tr>
@@ -354,39 +273,26 @@ function SectionTable({
   );
 }
 
-/**
- * The TNA form: a person's own, or a department's Team TNA (with `members`, each row asks who needs it).
- * `mode` "key" sends it for approval; "review" is for the approver: approve with changes, or send back.
- */
+/** The TNA of one or more departments. "Save draft" keeps it open; "Submit" makes it final (HR can reopen it). */
 export function TnaForm({
   action,
   initial,
   readOnly,
-  mode = "key",
-  submitLabel,
-  confirmText,
-  canSendBack = false,
-  doneHref,
+  departments,
   trainingOptions,
   members,
 }: {
-  action?: (formData: FormData) => Promise<SaveResult>;
+  action: (formData: FormData) => Promise<SaveResult>;
   initial: TnaFormState;
   readOnly: boolean;
-  mode?: "key" | "review";
-  submitLabel: string;
-  confirmText?: string;
-  /** Review: there is something to send back (also reopens an approved one). */
-  canSendBack?: boolean;
-  /** Where to go after saving. */
-  doneHref?: string;
+  departments: TnaDepartment[];
   trainingOptions: Record<TnaSectionKey, string[] | TnaOptionGroup[]>;
-  members?: TeamMember[];
+  members: TeamMember[];
 }) {
   const [state, setState] = useState<TnaFormState>(initial);
-  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [draft, setDraft] = useState(false);
   const [pending, start] = useTransition();
   const confirm = useConfirm();
   const router = useRouter();
@@ -405,33 +311,33 @@ export function TnaForm({
             currentSkill: row.current,
             trainingType: row.type,
             monthApply: row.month,
-            ...(members ? { staffIds: row.staffIds } : {}),
+            departmentIds: row.departmentIds,
+            staffIds: row.staffIds,
           })),
       ),
     );
   }
 
-  async function send(kind: "approve" | "return") {
+  async function send(kind: "draft" | "submit") {
     setError(null);
     setSaved(false);
-    const rows = TNA_SECTIONS.flatMap((s) => state[s.key]).filter((r) => !isBlankRow(r));
-    if (kind === "return" && !note.trim()) return setError("Write a note saying what needs to change.");
-    if (kind === "approve" && !rows.length) return setError("Add at least one training need first.");
-    const unticked = members && rows.find((r) => !r.staffIds.length);
-    if (kind === "approve" && unticked) return setError(`Tick who needs this training: ${unticked.training || "the new task"}.`);
-    const text = kind === "return" ? "Send it back with your note?" : (confirmText ?? `${submitLabel}?`);
-    if (!(await confirm(text))) return;
+    if (!TNA_SECTIONS.some((s) => state[s.key].some((r) => !isBlankRow(r)))) return setError("Add at least one training need first.");
+    const what = departments.length > 1 ? `all ${departments.length} departments` : departments[0]?.name;
+    if (
+      kind === "submit" &&
+      !(await confirm(`Submit the TNA of ${what}? It is final after this. Only HR can reopen it.`, { confirmLabel: "Submit" }))
+    )
+      return;
     const fd = new FormData();
     fd.set("payload", payload());
     fd.set("action", kind);
-    fd.set("note", note);
+    setDraft(kind === "draft");
     start(async () => {
-      const r = await action?.(fd);
+      const r = await action(fd);
       if (r && "actionError" in r) return setError(r.actionError);
-      setNote("");
       setSaved(true);
-      if (doneHref) router.push(doneHref);
-      else router.refresh();
+      if (kind === "submit") window.scrollTo({ top: 0 });
+      router.refresh();
     });
   }
 
@@ -439,7 +345,7 @@ export function TnaForm({
     <form
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
-        void send("approve");
+        void send("submit");
       }}
       className="space-y-8"
     >
@@ -474,49 +380,38 @@ export function TnaForm({
             options={trainingOptions[s.key]}
             rows={state[s.key]}
             readOnly={readOnly}
+            departments={departments}
             members={members}
             onChange={(rows) => setState((prev) => ({ ...prev, [s.key]: rows }))}
           />
         </div>
       ))}
 
-      {(!readOnly || canSendBack || error) && (
+      {(!readOnly || error) && (
         <div className="space-y-3">
-          {mode === "review" && canSendBack && (
-            <label className="block max-w-xl">
-              <span className="mb-1 block text-xs font-medium text-text-secondary">Note (needed when sending back)</span>
-              <textarea
-                rows={2}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="What needs to change?"
-                className="w-full rounded-xl border border-border px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </label>
-          )}
           {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-          {saved && !error && !pending && <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saved.</p>}
-          <div data-tour="form-submit" className="flex w-fit flex-wrap gap-2">
-            {!readOnly && (
+          {saved && draft && !pending && (
+            <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Draft saved. You can come back and finish it later.</p>
+          )}
+          {!readOnly && (
+            <div data-tour="form-submit" className="flex w-fit flex-wrap gap-2">
               <button
                 type="submit"
                 disabled={pending}
                 className="rounded-xl bg-primary-dark hover:bg-primary disabled:opacity-60 text-white text-sm font-medium px-5 py-2.5 transition-colors"
               >
-                {pending ? "Saving..." : submitLabel}
+                {pending && !draft ? "Submitting..." : "Submit TNA"}
               </button>
-            )}
-            {mode === "review" && canSendBack && (
               <button
                 type="button"
                 disabled={pending}
-                onClick={() => void send("return")}
-                className="rounded-xl border border-border text-sm font-medium px-5 py-2.5 text-text-secondary hover:bg-gray-50 disabled:opacity-60"
+                onClick={() => void send("draft")}
+                className="rounded-xl border border-border bg-surface text-sm font-medium px-5 py-2.5 text-text-secondary hover:bg-gray-50 disabled:opacity-60"
               >
-                {readOnly ? "Reopen and send back" : "Send back"}
+                {pending && draft ? "Saving..." : "Save draft"}
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
     </form>

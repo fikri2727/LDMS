@@ -1,12 +1,7 @@
-import json
-
 import pytest
 
-from app.models import Tna, TnaTrainingOption, TrainingRequisition, User
+from app.models import TrainingRequisition, User
 from tests.conftest import login_as
-from tests.test_tna_staff import ensure_tna_tables
-
-YEAR = 2031  # a year with no real data
 
 
 @pytest.fixture
@@ -14,41 +9,6 @@ def hod_and_staff(db):
     hod = db.query(User).filter(User.is_hod.is_(True), User.status == "ACTIVE").first()
     member = db.query(User).filter(User.hod_id == hod.id, User.id != hod.id, User.status == "ACTIVE").first()
     return hod, member
-
-
-def _item(section="ESG", order=0):
-    return {"section": section, "order": order, "problemStatement": "p", "training": "T", "targetSkill": 4,
-            "currentSkill": 2, "trainingType": "OJT", "monthApply": "MAR"}
-
-
-def test_tna_flow(client, db, admin, hod_and_staff):
-    ensure_tna_tables(db)
-    hod, _ = hod_and_staff
-    login_as(client, hod)
-    r = client.post("/api/tna", data={"year": str(YEAR), "payload": json.dumps([_item(), _item("LEAD", 1)])})
-    assert r.status_code == 200, r.text
-    mine = client.get("/api/tna/home", params={"year": YEAR}).json()
-    assert len(mine["tna"]["items"]) == 2 and mine["tna"]["status"] == "APPROVED"  # a HOD approves their own
-    client.post("/api/tna", data={"year": str(YEAR), "payload": json.dumps([_item("DATA")])})  # resubmit replaces
-    tna = db.query(Tna).filter_by(user_id=hod.id, year=YEAR).one()
-    db.refresh(tna)
-    assert [i.section.value for i in tna.items] == ["DATA"]
-
-    login_as(client, admin)
-    overview = client.get("/api/tna/admin", params={"year": YEAR}).json()
-    assert any(r["tnaId"] == tna.id and r["type"] == "own" and r["items"] == 1 for r in overview["rows"])
-    assert overview["reportItems"][0]["staffNo"] == hod.staff_no
-    assert client.get(f"/api/tna/staff/{hod.id}", params={"year": YEAR}).json()["user"]["id"] == hod.id
-    assert client.get("/api/tna/summary", params={"year": YEAR}).json()["items"] == [{"section": "DATA", "trainingType": "OJT"}]
-
-    login_as(client, admin)
-    assert client.post("/api/tna/options?section=SELF", data={"label": "time mgmt", "groupName": "soft"}).status_code == 200
-    opt = db.query(TnaTrainingOption).filter_by(label="TIME MGMT").one()
-    assert opt.group_name == "SOFT"
-    client.post(f"/api/tna/options/{opt.id}", data={"label": "time management"})
-    db.refresh(opt)
-    assert opt.label == "TIME MANAGEMENT" and opt.group_name is None
-    assert client.delete(f"/api/tna/options/{opt.id}").status_code == 200
 
 
 REQ = {"title": "Excel course", "trainingDate": "2031-02-01", "startTime": "09:00", "endTime": "17:00",

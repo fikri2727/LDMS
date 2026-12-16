@@ -16,18 +16,14 @@ function skillLevelLabel(value: number) {
   return TNA_SKILL_LEVELS.find((l) => l.value === value)?.label ?? String(value);
 }
 
-/** One training need, from a personal TNA or a Team TNA. */
+/** One training need of a department. */
 export interface TnaReportItem {
-  type: "own" | "team";
-  department: string | null;
-  staffNo: string | null;
-  staffName: string;
-  people: number;
-  names: string;
+  department: string;
+  keyedBy: string | null;
   status: string;
   submittedAt: Date | null;
-  approvedAt: Date | null;
-  approvedBy: string | null;
+  people: number;
+  names: string;
   section: string;
   problemStatement: string;
   training: string;
@@ -39,30 +35,22 @@ export interface TnaReportItem {
 
 const SUMMARY_COLUMNS: { header: string; width: number }[] = [
   { header: "No", width: 6 },
-  { header: "Department", width: 30 },
-  { header: "Type", width: 12 },
-  { header: "Staff No", width: 12 },
-  { header: "Name", width: 32 },
-  { header: "Staff Covered", width: 14 },
-  { header: "Status", width: 20 },
+  { header: "Department", width: 34 },
+  { header: "Staff", width: 10 },
+  { header: "HOD", width: 32 },
+  { header: "Status", width: 18 },
   { header: "Training Needs", width: 14 },
+  { header: "Keyed In By", width: 32 },
   { header: "Submitted Date", width: 16 },
-  { header: "Approver", width: 28 },
-  { header: "Approved Date", width: 16 },
-  { header: "Approved By", width: 28 },
 ];
 
 const DETAIL_COLUMNS: { header: string; width: number }[] = [
   { header: "No", width: 6 },
   { header: "Year", width: 8 },
-  { header: "Department", width: 26 },
-  { header: "Type", width: 12 },
-  { header: "Staff No", width: 12 },
-  { header: "Name", width: 28 },
-  { header: "TNA Status", width: 18 },
+  { header: "Department", width: 30 },
+  { header: "Keyed In By", width: 28 },
+  { header: "TNA Status", width: 16 },
   { header: "Submitted Date", width: 16 },
-  { header: "Approved Date", width: 16 },
-  { header: "Approved By", width: 22 },
   { header: "Section", width: 22 },
   { header: "Problem Statement", width: 34 },
   { header: "Training Title", width: 30 },
@@ -76,7 +64,6 @@ const DETAIL_COLUMNS: { header: string; width: number }[] = [
 ];
 
 const day = (d: Date | null) => (d ? format(new Date(d), "dd/MM/yyyy") : "—");
-const typeLabel = (t: string) => (t === "team" ? "Team TNA" : "Own TNA");
 
 export function DownloadTnaReportButton({
   year,
@@ -101,17 +88,13 @@ export function DownloadTnaReportButton({
       rows.forEach((r, i) => {
         summarySheet.addRow([
           i + 1,
-          r.department ?? "—",
-          typeLabel(r.type),
-          r.staffNo ?? "—",
-          r.type === "team" ? (r.keyedBy ? `Keyed in by ${r.keyedBy}` : "—") : r.staffName,
-          r.people,
+          r.department,
+          r.staffCount,
+          r.hod?.staffName ?? "No HOD",
           TNA_STATUS_LABELS[r.status] ?? r.status,
           r.items,
+          r.keyedBy ?? "—",
           day(r.submittedAt),
-          r.approver?.staffName ?? "HR",
-          day(r.approvedAt),
-          r.approvedBy ?? "—",
         ]);
       });
       summarySheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: SUMMARY_COLUMNS.length } };
@@ -123,19 +106,15 @@ export function DownloadTnaReportButton({
         detailSheet.addRow([
           i + 1,
           year,
-          r.department ?? "—",
-          typeLabel(r.type),
-          r.staffNo ?? "—",
-          r.staffName,
+          r.department,
+          r.keyedBy ?? "—",
           TNA_STATUS_LABELS[r.status] ?? r.status,
           day(r.submittedAt),
-          day(r.approvedAt),
-          r.approvedBy ?? "—",
           TNA_SECTION_SHORT_LABELS[r.section as TnaSectionKey] ?? r.section,
           r.problemStatement,
           r.training,
-          r.people,
-          r.names,
+          r.people || "—",
+          r.names || "—",
           skillLevelLabel(r.currentSkill),
           skillLevelLabel(r.targetSkill),
           r.targetSkill - r.currentSkill,

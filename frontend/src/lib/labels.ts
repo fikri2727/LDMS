@@ -109,10 +109,10 @@ export const QUESTION_TYPE_LABELS: Record<string, string> = {
 };
 
 export const TNA_STATUS_LABELS: Record<string, string> = {
-  NOT_SUBMITTED: "Not Submitted",
-  PENDING: "Waiting for Approval",
-  RETURNED: "Sent Back",
-  APPROVED: "TNA Approved",
+  NOT_STARTED: "Not Started",
+  DRAFT: "Draft",
+  RETURNED: "Reopened by HR",
+  SUBMITTED: "Submitted",
 };
 
 export const REQUISITION_STATUS_LABELS: Record<string, string> = {
