@@ -1,6 +1,7 @@
 """TNA (Training Need Analysis): one per department, keyed in by its HOD (rules in services/tna.py)."""
 
 import json
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,11 +19,12 @@ from app.models import (
     TnaSection,
     TnaTrainingOption,
     TnaTrainingType,
+    TnaYear,
     User,
 )
 from app.rbac import can_manage_tna
 from app.serialize import ser
-from app.services.tna import TnaPeople, status_of
+from app.services.tna import TnaPeople, current_year, status_of, tna_years
 from app.services.util import now_utc
 
 router = APIRouter(prefix="/api/tna", tags=["tna"])
@@ -101,6 +103,8 @@ def _form_out(db: DB, people: TnaPeople, department_ids: list[int], year: int) -
 def _save_form(db: DB, people: TnaPeople, form, user: User) -> None:
     """action=draft keeps it open; anything else submits every department in the form."""
     year, rows, submit = _year(form), _read_items(form), fstr(form, "action") != "draft"
+    if current_year(db) != (year, True):
+        raise bad(f"The {year} TNA is closed, so nothing can be changed. Ask HR if you still need to key it in.")
     try:
         versions = {int(k): str(v) for k, v in json.loads(fstr(form, "versions") or "{}").items()}
     except (ValueError, AttributeError):
@@ -180,9 +184,16 @@ def _access(people: TnaPeople, department_id: int, user: User) -> None:
 # ---------- Page data ----------
 
 
+def _years(db: DB, year: int) -> dict:
+    """For the year picker: the year shown, the current one (closed or not), and all there are."""
+    current, is_open = current_year(db)
+    return {"year": year, "openYear": current, "closed": not is_open, "years": sorted({year, *tna_years(db)}, reverse=True)}
+
+
 @router.get("/admin")
-def admin_overview(year: int, db: DB, _: TnaAdmin):
-    """HR: every department, and every training need for the Excel report."""
+def admin_overview(db: DB, _: TnaAdmin, year: int | None = None):
+    """HR: every department, and every training need for the Excel report. Any year; the current one if not given."""
+    year = year or current_year(db)[0]
     people = TnaPeople(db)
     rows = _rows(db, people, year)
     by_dept = {r["departmentId"]: r for r in rows}
@@ -196,19 +207,59 @@ def admin_overview(year: int, db: DB, _: TnaAdmin):
                 "submittedAt": r["submittedAt"], "people": len(i.staff_ids),
                 "names": ", ".join(sorted(names.get(s, "?") for s in i.staff_ids)),
             })
-    return {"rows": rows, "reportItems": sorted(report, key=lambda i: i["department"])}
+    return {**_years(db, year), "rows": rows, "reportItems": sorted(report, key=lambda i: i["department"])}
+
+
+class YearIn(BaseModel):
+    year: int
+
+
+@router.post("/admin/year")
+def set_open_year(body: YearIn, db: DB, _: TnaAdmin):
+    """HR: the year HODs key in from now on. The others become read-only; nothing is deleted."""
+    if not 2020 <= body.year <= 2100:
+        raise bad("Enter a year between 2020 and 2100.")
+    # Remember the year left behind, also when it was only the calendar year.
+    before = current_year(db)[0]
+    if before != body.year and db.get(TnaYear, before) is None:
+        db.add(TnaYear(year=before, opened_at=now_utc() - timedelta(seconds=1)))
+    row = db.get(TnaYear, body.year)
+    if row is None:
+        db.add(TnaYear(year=body.year, opened_at=now_utc()))
+    else:
+        row.opened_at, row.closed_at = now_utc(), None
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/admin/year/close")
+def close_year(db: DB, _: TnaAdmin):
+    """HR: nobody can key in any more, e.g. to export and analyse. Opening the year again undoes it."""
+    year, is_open = current_year(db)
+    if not is_open:
+        raise bad(f"The {year} TNA is already closed.")
+    row = db.get(TnaYear, year)
+    if row is None:
+        row = TnaYear(year=year, opened_at=now_utc())
+        db.add(row)
+    row.closed_at = now_utc()
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/home")
-def home(year: int, db: DB, user: CurrentUser):
-    """One form for every department this person still has to submit, and the rest of their departments.
-    For everyone else: who does it for theirs."""
+def home(db: DB, user: CurrentUser):
+    """The current year: one form for every department this person still has to submit, and the rest of their
+    departments. For everyone else: who does it for theirs."""
+    year, is_open = current_year(db)
     people = TnaPeople(db)
     mine = [r for r in _rows(db, people, year) if people.can_key(user.id, r["departmentId"])]
     # A HOD's department that HR gave to someone else is listed, but not in the HOD's form.
     todo = [r["departmentId"] for r in mine
-            if r["status"] != "SUBMITTED" and any(k["id"] == user.id for k in r["keyers"])]
+            if is_open and r["status"] != "SUBMITTED" and any(k["id"] == user.id for k in r["keyers"])]
     return {
+        "year": year,
+        "closed": not is_open,
         "departments": [r for r in mine if r["departmentId"] not in todo],
         "form": _form_out(db, people, todo, year) if todo else None,
         "trainingOptions": _catalogue(db) if todo else [],
@@ -225,11 +276,13 @@ def options(db: DB, _: TnaAdmin):
 
 
 @router.get("/summary")
-def summary(year: int, db: DB, _: TnaAdmin, departmentId: int | None = None):
+def summary(db: DB, _: TnaAdmin, year: int | None = None, departmentId: int | None = None):
+    year = year or current_year(db)[0]
     q = select(TeamTnaItem.section, TeamTnaItem.training_type).join(TeamTna).where(TeamTna.year == year)
     if departmentId:
         q = q.where(TeamTna.department_id == departmentId)
     return {
+        **_years(db, year),
         "departments": ser(db.scalars(select(Department).order_by(Department.name)).all(), ("id", "name")),
         "items": [{"section": s, "trainingType": t} for s, t in db.execute(q).all()],
     }
@@ -239,16 +292,21 @@ def summary(year: int, db: DB, _: TnaAdmin, departmentId: int | None = None):
 
 
 @router.get("/department/{department_id}")
-def department_tna(department_id: int, year: int, db: DB, user: CurrentUser):
+def department_tna(department_id: int, db: DB, user: CurrentUser, year: int | None = None):
+    current, is_open = current_year(db)
+    year = year or current
     people = TnaPeople(db)
     _access(people, department_id, user)
     t = _find(db, department_id, year)
     return {
+        "year": year,
+        "openYear": current,
+        "open": is_open and year == current,
         "form": _form_out(db, people, [department_id], year),
         "status": status_of(t),
         "keyedBy": ser(t.keyed_by, PERSON) if t else None,
         "submittedAt": _iso(t.approved_at) if t else None,
-        "canReopen": can_manage_tna(user) and status_of(t) == "SUBMITTED",
+        "canReopen": can_manage_tna(user) and status_of(t) == "SUBMITTED" and is_open and year == current,
         "trainingOptions": _catalogue(db),
     }
 
@@ -267,6 +325,8 @@ class ReopenIn(BaseModel):
 
 @router.post("/department/{department_id}/reopen")
 def reopen_department_tna(department_id: int, body: ReopenIn, db: DB, _: TnaAdmin):
+    if current_year(db) != (body.year, True):
+        raise bad(f"The {body.year} TNA is closed. Open the year again first.")
     t = _find(db, department_id, body.year)
     if status_of(t) != "SUBMITTED":
         raise bad("Only a submitted TNA can be reopened.")

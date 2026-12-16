@@ -322,3 +322,13 @@ def test_hr_edits_one_employee(admin_client, db):
     assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {"status": "Gone"}}).status_code == 400
     assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {"supervisor_no": a.staff_no}}).status_code == 400
     assert admin_client.post(f"/api/employee-master/edit/{a.staff_no}", json={"values": {}}).json()["changed"] == {}
+
+
+def test_who_is_in_the_appraisal():
+    from app.services.employee_master import in_appraisal
+
+    row = {"status": "Confirmed", "employment_type": "Permanent", "category": "Office", "job_position": "EXECUTIVE", "job_grade": "E1"}
+    assert in_appraisal(row) and in_appraisal({**row, "status": "Probation", "employment_type": "Contract"})
+    for out in ({"job_position": "CONSULTANT"}, {"job_grade": "CONSULTANT", "job_position": "GOVERNMENT LIAISON"},
+                {"status": "Resigned"}, {"employment_type": "Interns"}, {"category": "Factory", "employment_type": "Contract"}):
+        assert not in_appraisal({**row, **out})

@@ -13,24 +13,25 @@ import {
   TNA_TRAINING_TYPE_COLORS,
   type TnaSectionKey,
 } from "@/lib/tna-options";
+import type { TnaYears } from "@/components/training/TnaParts";
+import { YearPicker } from "@/components/ui/YearPicker";
 import { TnaSummaryPie } from "@/components/training/TnaSummaryPie";
 import { TnaSummaryFilters } from "@/components/training/TnaSummaryFilters";
 
 export default async function TnaSummaryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ departmentId?: string }>;
+  searchParams: Promise<{ departmentId?: string; year?: string }>;
 }) {
   const session = await requireSession();
   if (!canManageTna(session)) redirect("/tna");
 
-  const { departmentId } = await searchParams;
-  const year = new Date().getFullYear();
+  const { departmentId, year: asked } = await searchParams;
 
-  const { departments, items } = await api.get<{
+  const { year, openYear, years, departments, items } = await api.get<TnaYears & {
     departments: { id: number; name: string }[];
     items: { section: TnaSection; trainingType: TnaTrainingType }[];
-  }>("/api/tna/summary", { year, departmentId });
+  }>("/api/tna/summary", { year: Number(asked) || undefined, departmentId });
 
   const sectionData = TNA_SECTIONS.map((s) => ({
     name: TNA_SECTION_SHORT_LABELS[s.key as TnaSectionKey],
@@ -50,7 +51,7 @@ export default async function TnaSummaryPage({
 
   return (
     <div>
-      <Link href="/tna" className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-4">
+      <Link href={year === openYear ? "/tna" : `/tna?year=${year}`} className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-4">
         <ArrowLeft size={15} /> Back to TNA
       </Link>
 
@@ -61,7 +62,10 @@ export default async function TnaSummaryPage({
             {year}{filteredDeptName ? ` — ${filteredDeptName}` : " — All Departments"} · {items.length} training need(s)
           </p>
         </div>
-        <TnaSummaryFilters departments={departments} />
+        <div className="flex flex-wrap items-center gap-3">
+          <YearPicker years={years} year={year} current={openYear} />
+          <TnaSummaryFilters departments={departments} />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

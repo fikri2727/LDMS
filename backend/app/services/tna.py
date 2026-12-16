@@ -4,6 +4,8 @@
   ("Who keys in", TnaRepresentative); the HOD can always key in too.
 - Someone with several departments fills in ONE form for all of them; each training says which departments
   it is for, and is saved on each of those departments. So HR always has the result per department.
+- HR opens one TNA year at a time, and can close it without opening another. Only the open year can be keyed
+  in or reopened; the others are read-only.
 - Submitting makes it final. HR can reopen a department with a note.
 - A department's TNA is a TeamTna row. (Tna / TnaItem are the older one-per-person records, kept as history.)
 """
@@ -17,8 +19,21 @@ from app.models import (
     StaffStatus,
     TeamTna,
     TnaRepresentative,
+    TnaYear,
     User,
 )
+from app.services.util import now_utc
+
+
+def current_year(db: Session) -> tuple[int, bool]:
+    """(year, open): the last year HR opened, else the calendar year. Not open = HR closed it."""
+    y = db.scalar(select(TnaYear).order_by(TnaYear.opened_at.desc()).limit(1))
+    return (y.year, y.closed_at is None) if y else (now_utc().year, True)
+
+
+def tna_years(db: Session) -> list[int]:
+    """Every year there is something to see, newest first."""
+    return sorted({current_year(db)[0], *db.scalars(select(TnaYear.year)), *db.scalars(select(TeamTna.year).distinct())}, reverse=True)
 
 
 def status_of(t: TeamTna | None) -> str:

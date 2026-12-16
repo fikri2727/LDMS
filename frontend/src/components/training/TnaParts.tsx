@@ -43,6 +43,14 @@ export function TnaStatusBadge({ status }: { status: string }) {
   );
 }
 
+/** For the year picker: the year shown, the current one (HR may have closed it), and every year there is. */
+export interface TnaYears {
+  year: number;
+  openYear: number;
+  closed: boolean;
+  years: number[];
+}
+
 /** The form as the API sends it, for one or more departments. */
 export interface TnaFormModel {
   departments: (TnaDepartment & { version: Date | string; returnNote: string | null })[];

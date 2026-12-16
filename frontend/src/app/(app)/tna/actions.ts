@@ -17,6 +17,22 @@ export async function saveTnaForm(year: number, versions: Record<number, string>
   });
 }
 
+/** HR: the year HODs key in from now on. */
+export async function setTnaYear(year: number) {
+  return guard(async () => {
+    await api.post("/api/tna/admin/year", { year });
+    revalidatePath("/tna", "layout");
+  });
+}
+
+/** HR: stop everyone keying in, without opening another year. */
+export async function closeTnaYear() {
+  return guard(async () => {
+    await api.post("/api/tna/admin/year/close", {});
+    revalidatePath("/tna", "layout");
+  });
+}
+
 /** HR: open a submitted TNA again. */
 export async function reopenDepartmentTna(departmentId: number, year: number, note: string) {
   return guard(async () => {

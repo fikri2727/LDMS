@@ -119,7 +119,10 @@ def department_name(v) -> str | None:
 
 
 def in_appraisal(row: dict) -> bool:
+    """Everyone working except interns, consultants (by position or grade) and factory contract staff."""
     if row["status"] == RESIGNED:
+        return False
+    if "CONSULTANT" in (row["job_position"], row["job_grade"]):
         return False
     if (row["employment_type"] or "").lower() == "interns":
         return False

@@ -183,7 +183,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     if (!dirty.current) return true;
     dirty.current = false;
     setSaveState("saving");
-    const res = await saveAppraisal(model.emp.no, latest.current, model.probation);
+    const res = await saveAppraisal(model.emp.no, latest.current, model.cycle.year);
     if (res.error) {
       setSaveState("error");
       setSaveError(res.error);
@@ -192,7 +192,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     setSaveState("saved");
     setSaveError(null);
     return true;
-  }, [model.emp.no, model.probation]);
+  }, [model.emp.no, model.cycle.year]);
 
   // Save a moment after the last change, and before leaving the page.
   const update = useCallback(
@@ -259,7 +259,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     if (timer.current) clearTimeout(timer.current);
     dirty.current = false;
     start(async () => {
-      const res = await appraisalStep(model.emp.no, id, note, latest.current, prob);
+      const res = await appraisalStep(model.emp.no, id, note, latest.current, model.cycle.year);
       if (res.error) {
         setActErrors(res.errors?.length ? res.errors : [res.error]);
         return;
@@ -276,7 +276,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     }
     if (!(await confirm("Reopen this completed appraisal and send it back to the Head of Division?"))) return;
     start(async () => {
-      const res = await reopenAppraisal(model.emp.no, note, prob);
+      const res = await reopenAppraisal(model.emp.no, note, model.cycle.year);
       if (res.error) setActErrors([res.error]);
       else {
         setNote("");
@@ -298,7 +298,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       return;
     setResetError(null);
     start(async () => {
-      const res = await resetAppraisal(model.emp.no, resetNote, prob);
+      const res = await resetAppraisal(model.emp.no, resetNote, model.cycle.year);
       if (res.error) setResetError(res.error);
       else {
         setResetNote("");
@@ -396,7 +396,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
           </div>
           {model.canReport && (
             <Link
-              href={appraisalHref(model.emp.no, prob, true)}
+              href={appraisalHref(model.emp.no, prob, true, model.cycle.year)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3 py-2 text-sm font-medium text-text-secondary hover:bg-gray-50"
             >
               <FileText size={15} /> Report

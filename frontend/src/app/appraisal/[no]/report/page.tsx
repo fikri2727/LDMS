@@ -70,13 +70,15 @@ export default async function ReportPage({
   searchParams,
 }: {
   params: Promise<{ no: string }>;
-  searchParams: Promise<{ kind?: string }>;
+  searchParams: Promise<{ kind?: string; year?: string }>;
 }) {
   const { no } = await params;
-  const prob = (await searchParams).kind === "probation";
+  const search = await searchParams;
+  const prob = search.kind === "probation";
+  const asked = Number(search.year) || undefined;
   const kind = prob ? "probation" : "yearly";
-  const m = await api.get<FormModel>(`/api/appraisal/form/${encodeURIComponent(no)}`, { kind }, { on403: "/appraisal" });
-  if (!m.canReport) redirect(appraisalHref(no, prob));
+  const m = await api.get<FormModel>(`/api/appraisal/form/${encodeURIComponent(no)}`, { kind, year: asked }, { on403: "/appraisal" });
+  if (!m.canReport) redirect(appraisalHref(no, prob, false, asked));
   const year = m.cycle.year;
   const d = m.data;
   const fin = scoreOf(d);
@@ -98,7 +100,7 @@ export default async function ReportPage({
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={appraisalHref(no, prob)} className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
+        <Link href={appraisalHref(no, prob, false, asked)} className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-secondary">
           <ArrowLeft size={15} /> Back to appraisal
         </Link>
         <PrintButton />

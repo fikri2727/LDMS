@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import { closeCycle, openCycle } from "@/app/appraisal/actions";
+import { YearPicker } from "@/components/ui/YearPicker";
 import { useConfirm } from "@/components/ui/ConfirmProvider";
 import { ScoreCell, StatusPill, type StaffRow } from "@/components/appraisal/ui";
 import { STATUS_RANK, SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
@@ -19,6 +20,8 @@ export interface AdminRow extends StaffRow {
 export interface AdminModel {
   probation: boolean;
   cycle: { id: number; year: number; status: string; open: boolean } | null;
+  /** The cycle staff are in now; `cycle` is the one shown (they differ when looking back at an earlier year). */
+  current: { id: number; year: number; status: string; open: boolean } | null;
   cycles: { id: number; year: number; status: string; open: boolean }[];
   rows: AdminRow[];
   masterEmpty: boolean;
@@ -186,13 +189,15 @@ function GroupTable({ stats, first, onPick }: { stats: Stats[]; first: string; o
 
 export function AppraisalAdmin({ model }: { model: AdminModel }) {
   const prob = model.probation;
+  const current = model.current;
+  const shownYear = !prob && model.cycle && current && model.cycle.year !== current.year ? model.cycle.year : undefined;
   const [group, setGroup] = useState<Group>("all");
   const [tab, setTab] = useState<Tab>(model.probation ? "list" : "dash");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
   const [hod, setHod] = useState("");
   const [status, setStatus] = useState("");
-  const [year, setYear] = useState(String(model.cycle?.open ? model.cycle.year : model.thisYear));
+  const [year, setYear] = useState(String(current?.open ? current.year : model.thisYear));
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -265,7 +270,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
 
   async function doOpen() {
     const y = Number(year);
-    if (!(await confirm(`Open the ${y} appraisal cycle? ${model.cycle?.open && model.cycle.year !== y ? `The ${model.cycle.year} cycle will be closed.` : ""}`))) return;
+    if (!(await confirm(`Open the ${y} appraisal cycle? ${current?.open && current.year !== y ? `The ${current.year} cycle will be closed. Its appraisals are kept and can still be read.` : ""}`))) return;
     start(async () => {
       const r = await openCycle(y);
       setMsg(r.error ?? `The ${y} cycle is open.`);
@@ -273,7 +278,7 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
     });
   }
   async function doClose() {
-    if (!(await confirm(`Close the ${model.cycle?.year} cycle? Everything becomes read-only until it is opened again.`))) return;
+    if (!(await confirm(`Close the ${current?.year} cycle? Everything becomes read-only until it is opened again.`))) return;
     start(async () => {
       const r = await closeCycle();
       setMsg(r.error ?? "Cycle closed.");
@@ -310,7 +315,9 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
           <p className="mt-1 text-sm text-text-secondary">
             {prob
               ? "Staff with Probation status in HR Master. Same steps as the yearly appraisal: staff, supervisor, then Head of Division."
-              : "Every staff member's status, score and rating. Open any appraisal to read it in full."}
+              : shownYear
+                ? "Staff with an appraisal that year, including those who have resigned since. Read only."
+                : "Every staff member's status, score and rating. Open any appraisal to read it in full."}
           </p>
           <div className="mt-3 inline-flex rounded-xl border border-border bg-gray-50 p-0.5" aria-label="Appraisal type">
             {(
@@ -331,24 +338,27 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
           </div>
         </div>
         {model.cycle && (
-          // A file download, not a page: a plain link so the browser saves it.
+          <div className="flex flex-wrap items-center gap-3">
+          {!prob && current && <YearPicker years={model.cycles.map((c) => c.year)} year={model.cycle.year} current={current.year} />}
+          {/* A file download, not a page: a plain link so the browser saves it. */}
           <a
-            href={`/appraisal/admin/export${prob ? "?kind=probation" : ""}`}
+            href={`/appraisal/admin/export${prob ? "?kind=probation" : `?year=${model.cycle.year}`}`}
             className="inline-flex items-center gap-1.5 rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
           >
             <Download size={16} /> Export to Excel
           </a>
+          </div>
         )}
       </div>
 
       {/* Cycle (probation has none: it is always open) */}
-      {!prob && (
+      {!prob && !shownYear && (
       <div className="mt-5 flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="flex-1 min-w-56">
           <p className="text-sm font-semibold text-text-primary">Appraisal cycle</p>
           <p className="text-sm text-text-secondary">
-            {model.cycle
-              ? `${model.cycle.year}: ${model.cycle.open ? "open. Staff can fill in and review appraisals." : "closed. Everything is read-only."}`
+            {current
+              ? `${current.year}: ${current.open ? "open. Staff can fill in and review appraisals." : "closed. Everything is read-only."}`
               : "No cycle yet. Open one so staff can start their appraisals."}
           </p>
           {model.masterEmpty && (
@@ -380,14 +390,14 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
         >
           Open cycle {year}
         </button>
-        {model.cycle?.open && (
+        {current?.open && (
           <button
             type="button"
             disabled={pending}
             onClick={doClose}
             className="rounded-xl border border-rose-200 px-4 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50"
           >
-            Close cycle {model.cycle.year}
+            Close cycle {current.year}
           </button>
         )}
         {msg && <p className="w-full text-sm text-primary-dark">{msg}</p>}
@@ -621,12 +631,12 @@ export function AppraisalAdmin({ model }: { model: AdminModel }) {
                       <td className="px-4 py-2.5 text-xs text-text-muted">{r.updatedAt ? fmtDate(r.updatedAt) : "–"}</td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">
                         {r.canReport && (
-                          <Link href={appraisalHref(r.no, prob, true)} className="mr-2 text-xs font-medium text-primary-dark hover:underline">
+                          <Link href={appraisalHref(r.no, prob, true, shownYear)} className="mr-2 text-xs font-medium text-primary-dark hover:underline">
                             Report
                           </Link>
                         )}
                         <Link
-                          href={appraisalHref(r.no, prob)}
+                          href={appraisalHref(r.no, prob, false, shownYear)}
                           className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
                         >
                           View

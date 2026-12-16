@@ -174,7 +174,7 @@ def test_full_workflow(db, company):
     form["behav"][4]["rating"] = "D"
     assert hod.post(f"/api/appraisal/form/{STF}/action", json={"action": "approve", "data": form}).status_code == 200
     db.expire_all()
-    assert a.status == "done" and a.handled == {"appraiser": APR, "hod": HOD} and a.approved_at
+    assert a.status == "done" and (a.handled["appraiser"], a.handled["hod"], a.handled["emp"]["pos"]) == (APR, HOD, "EXECUTIVE") and a.approved_at
     assert a.data["comments"]["appraisee"] == "Agreed"
     assert a.data["dates"] == {"planning": today_my(), "review": today_my()}
     assert a.score_total == pytest.approx(compute_score(a.data["goals"], [b["rating"] for b in a.data["behav"]])["total"])
@@ -254,6 +254,75 @@ def test_closed_cycle_is_read_only(db, company):
     assert as_(company, STF).get("/api/appraisal/home").json()["cycle"]["year"] == 2027
 
 
+def test_past_years_stay_readable(db, company):
+    """2026 done, 2027 opened, then staff resign or change job: the 2026 records and report stay as they were."""
+    company[HOD].hr_master = True
+    hr, staff = as_(company, HOD), as_(company, STF)
+    c26 = db.query(AppraisalCycle).one()
+    emp = {"name": "TEST STAFF", "pos": "EXECUTIVE", "grade": "E1", "dept": "T01 - TEST", "sec": "", "loc": ""}
+    for no in (STF, MG1):
+        db.add(Appraisal(cycle_id=c26.id, employee_no=no, type="Annual Review", status="done", data=complete_form(),
+                         handled={"appraiser": APR, "hod": HOD, **({"emp": emp} if no == STF else {})}))
+    db.commit()
+    assert staff.get("/api/appraisal/home").json()["past"] == []
+    assert hr.post("/api/appraisal/admin/cycle", json={"year": 2027}).status_code == 200
+    db.get(EmployeeMaster, MG1).status = "Resigned"
+    db.get(EmployeeMaster, APR).status = "Resigned"
+    db.get(EmployeeMaster, STF).job_position = "SENIOR EXECUTIVE"
+    db.get(EmployeeMaster, STF).supervisor_no = HOD
+    db.commit()
+
+    # Staff: their own 2026, to read.
+    h = staff.get("/api/appraisal/home").json()
+    assert h["cycle"]["year"] == 2027 and [(r["year"], r["status"], r["canReport"]) for r in h["past"]] == [(2026, "done", True)]
+    f = staff.get(f"/api/appraisal/form/{STF}", params={"year": 2026}).json()
+    assert f["emp"]["pos"] == "EXECUTIVE" and f["editable"] == [] and f["appraiser"]["name"] == "TEST APPRAISER"
+    assert staff.get(f"/api/appraisal/form/{STF}").json()["emp"]["pos"] == "SENIOR EXECUTIVE"  # 2027
+    assert staff.get(f"/api/appraisal/form/{MG1}", params={"year": 2026}).status_code == 403
+    assert staff.get(f"/api/appraisal/form/{STF}", params={"year": 2020}).status_code == 404
+
+    # A page left open since 2026 can't save into 2027.
+    r = staff.put(f"/api/appraisal/form/{STF}", params={"year": 2026}, json={"data": complete_form()})
+    assert r.status_code == 400 and "closed" in r.json()["detail"]
+    assert db.query(Appraisal).filter(Appraisal.cycle_id != c26.id).count() == 0
+
+    # HR: 2026 has only the people appraised then, the resigned one included; 2027 has today's staff.
+    o = hr.get("/api/appraisal/admin", params={"year": 2026}).json()
+    assert {r["no"] for r in o["rows"]} == {STF, MG1} and o["cycle"]["year"] == 2026 and o["current"]["year"] == 2027
+    assert [c["year"] for c in o["cycles"]] == [2027, 2026]
+    assert MG1 not in {r["no"] for r in hr.get("/api/appraisal/admin").json()["rows"]}
+    assert hr.get(f"/api/appraisal/form/{MG1}", params={"year": 2026}).json()["canReport"] is True
+    assert hr.get(f"/api/appraisal/form/{APR}", params={"year": 2026}).status_code == 404  # had none
+    ws = load_workbook(io.BytesIO(hr.get("/api/appraisal/admin/export", params={"year": 2026}).content))["Appraisals"]
+    assert [(r[0], r[2], r[8], r[10]) for r in ws.iter_rows(min_row=2, values_only=True)] == [
+        (MG1, "MANAGER", 2026, "TEST APPRAISER"), (STF, "EXECUTIVE", 2026, "TEST APPRAISER")]
+
+
+def test_resigned_after_approval_stays_in_the_open_year(db, company):
+    company[HOD].hr_master = True
+    cid = db.query(AppraisalCycle).one().id
+    for no, st in ((STF, "done"), (MG1, "draft")):
+        db.add(Appraisal(cycle_id=cid, employee_no=no, type="Annual Review", status=st, data=complete_form(), handled={}))
+        db.get(EmployeeMaster, no).status = "Resigned"
+    db.commit()
+    hr = as_(company, HOD)
+    assert {r["no"] for r in hr.get("/api/appraisal/admin").json()["rows"]} == {HOD, APR, MG2, STF}
+    assert hr.get(f"/api/appraisal/form/{STF}").status_code == 200
+    assert hr.get(f"/api/appraisal/form/{MG1}").status_code == 404
+
+
+def test_closing_a_year_stays_on_that_year(db, company):
+    company[HOD].hr_master = True
+    db.add(AppraisalCycle(year=2027, status="CLOSED"))  # opened by mistake once, never used
+    db.commit()
+    hr = as_(company, HOD)
+    assert hr.post("/api/appraisal/admin/cycle/close").status_code == 200
+    assert as_(company, STF).get("/api/appraisal/home").json()["cycle"] | {"id": 0} == {"id": 0, "year": 2026, "status": "CLOSED", "open": False}
+    hr.post("/api/appraisal/admin/cycle", json={"year": 2027})
+    hr.post("/api/appraisal/admin/cycle/close")
+    assert hr.get("/api/appraisal/admin").json()["cycle"]["year"] == 2027
+
+
 # ---------- probation ----------
 
 
@@ -306,7 +375,7 @@ def test_probation_follows_the_yearly_steps(db, on_probation):
     assert hod.post(f"{url}/action", params=P, json={"action": "approve"}).status_code == 200
     db.expire_all()
     a = db.query(Appraisal).one()
-    assert a.status == "done" and a.handled == {"appraiser": APR, "hod": HOD} and a.approved_at and a.score_total == 85
+    assert a.status == "done" and (a.handled["appraiser"], a.handled["hod"], a.handled["emp"]["pos"]) == (APR, HOD, "EXECUTIVE") and a.approved_at and a.score_total == 85
     f = staff.get(url, params=P).json()
     assert f["canReport"] and sum(x["answered"] for x in f["peers"]) == 1
     assert db.get(EmployeeMaster, STF).status == "Probation"  # HR confirms the person in HR Master

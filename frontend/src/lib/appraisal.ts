@@ -50,8 +50,9 @@ export const BEHAVIOURS = [
 ];
 export const STEPS = ["Appraisee fills in", "Appraiser reviews", "Head of Division discusses and approves"];
 /** Link to someone's appraisal (or its report), yearly or probation. */
-export const appraisalHref = (no: string, probation?: boolean, report?: boolean) =>
-  `/appraisal/${no}${report ? "/report" : ""}${probation ? "?kind=probation" : ""}`;
+/** `year`: an earlier year's appraisal; without it, the current one. */
+export const appraisalHref = (no: string, probation?: boolean, report?: boolean, year?: number) =>
+  `/appraisal/${no}${report ? "/report" : ""}${probation ? "?kind=probation" : year ? `?year=${year}` : ""}`;
 export const STATUS_LABEL: Record<string, string> = {
   none: "Not started",
   draft: "With appraisee",

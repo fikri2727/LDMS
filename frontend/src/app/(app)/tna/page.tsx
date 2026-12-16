@@ -6,10 +6,12 @@ import type { TnaTrainingOption } from "@/lib/db-types";
 import { TNA_STATUS_LABELS } from "@/lib/labels";
 import { fmtDate } from "@/lib/appraisal";
 import { TnaFilters } from "@/components/training/TnaFilters";
-import { DepartmentTnaForm, TnaStatusBadge, type TnaFormModel, type TnaListRow, type TnaPerson } from "@/components/training/TnaParts";
+import { YearPicker } from "@/components/ui/YearPicker";
+import { TnaYearControl } from "@/components/training/TnaYearControl";
+import { DepartmentTnaForm, TnaStatusBadge, type TnaFormModel, type TnaListRow, type TnaPerson, type TnaYears } from "@/components/training/TnaParts";
 import { DownloadTnaReportButton, type TnaReportItem } from "@/components/training/DownloadTnaReportButton";
 
-type Search = { q?: string; departmentId?: string; status?: string };
+type Search = { q?: string; departmentId?: string; status?: string; year?: string };
 
 export default async function TnaIndexPage({ searchParams }: { searchParams: Promise<Search> }) {
   const session = await requireSession();
@@ -18,12 +20,17 @@ export default async function TnaIndexPage({ searchParams }: { searchParams: Pro
 
 const BAR: Record<string, string> = { SUBMITTED: "#1D8E72", RETURNED: "#f59e0b", DRAFT: "#6D3ECD", NOT_STARTED: "#E5EAEC" };
 
-/** HR: every department's TNA this year. */
-async function AdminTna({ params: { q, departmentId, status } }: { params: Search }) {
-  const year = new Date().getFullYear();
-  const { rows, reportItems } = await api.get<{ rows: TnaListRow[]; reportItems: TnaReportItem[] }>("/api/tna/admin", { year });
+/** HR: every department's TNA of the open year, or of an earlier one to look back at. */
+async function AdminTna({ params: { q, departmentId, status, year: asked } }: { params: Search }) {
+  const { year, openYear, closed, years, rows, reportItems } = await api.get<TnaYears & { rows: TnaListRow[]; reportItems: TnaReportItem[] }>(
+    "/api/tna/admin",
+    { year: Number(asked) || undefined },
+  );
+  const current = year === openYear;
+  const open = current && !closed;
+  const yearQuery = current ? "" : `?year=${year}`;
   const count = (s: string) => rows.filter((r) => r.status === s).length;
-  const noKeyer = rows.filter((r) => r.keyers.length === 0);
+  const noKeyer = open ? rows.filter((r) => r.keyers.length === 0) : [];
   const needle = q?.trim().toUpperCase();
   const shown = rows.filter(
     (r) =>
@@ -39,18 +46,21 @@ async function AdminTna({ params: { q, departmentId, status } }: { params: Searc
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Training Need Analysis</h1>
-          <p className="text-text-secondary text-sm mt-1">One TNA per department for {year}, filled in by its HOD.</p>
+          <p className="text-text-secondary text-sm mt-1">One TNA per department for {year}, filled in by its HOD.{open ? "" : " Closed: read only."}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <YearPicker years={years} year={year} current={openYear} />
           <DownloadTnaReportButton year={year} rows={rows} items={reportItems} />
           <Link
-            href="/tna/summary"
+            href={`/tna/summary${yearQuery}`}
             className="rounded-xl bg-primary-dark hover:bg-primary text-white text-sm font-medium px-4 py-2 transition-colors"
           >
             TNA Summary
           </Link>
         </div>
       </div>
+
+      <TnaYearControl key={`${openYear}-${closed}-${year}`} openYear={openYear} closed={closed} suggest={current && !closed ? openYear + 1 : year} unfinished={current ? rows.length - count("SUBMITTED") : 0} />
 
       <div className="mb-6 rounded-2xl border border-border bg-surface p-5">
         <p className="text-xl font-semibold text-text-primary">
@@ -103,8 +113,14 @@ async function AdminTna({ params: { q, departmentId, status } }: { params: Searc
                   <p className="text-xs text-text-muted">{r.staffCount} staff</p>
                 </td>
                 <td className="px-4 py-3 text-text-secondary">
-                  {r.keyers.map((k) => k.staffName).join(", ") || <span className="text-amber-700">Nobody yet</span>}
-                  {r.keyers.length > 0 && <p className="text-xs text-text-muted">{r.chosen ? "Chosen by HR" : "HOD"}</p>}
+                  {open ? (
+                    <>
+                      {r.keyers.map((k) => k.staffName).join(", ") || <span className="text-amber-700">Nobody yet</span>}
+                      {r.keyers.length > 0 && <p className="text-xs text-text-muted">{r.chosen ? "Chosen by HR" : "HOD"}</p>}
+                    </>
+                  ) : (
+                    (r.keyedBy ?? "—")
+                  )}
                 </td>
                 <td className="px-4 py-3 tabular-nums text-text-secondary">{r.items || "—"}</td>
                 <td className="px-4 py-3">
@@ -113,10 +129,10 @@ async function AdminTna({ params: { q, departmentId, status } }: { params: Searc
                 <td className="px-4 py-3 text-text-secondary">{fmtDate(r.submittedAt) || "—"}</td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   <Link
-                    href={`/tna/department/${r.departmentId}`}
+                    href={`/tna/department/${r.departmentId}${yearQuery}`}
                     className="rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
                   >
-                    {r.status === "SUBMITTED" ? "View" : "Open"}
+                    {r.status === "SUBMITTED" || !open ? "View" : "Open"}
                   </Link>
                 </td>
               </tr>
@@ -137,13 +153,14 @@ async function AdminTna({ params: { q, departmentId, status } }: { params: Searc
 
 /** A HOD (or whoever HR chose): one form for all their departments. Everyone else: who does it for theirs. */
 async function MyDepartments() {
-  const year = new Date().getFullYear();
-  const { departments, form, trainingOptions, keyedInBy } = await api.get<{
+  const { year, closed, departments, form, trainingOptions, keyedInBy } = await api.get<{
+    year: number;
+    closed: boolean;
     departments: TnaListRow[];
     form: TnaFormModel | null;
     trainingOptions: TnaTrainingOption[];
     keyedInBy: TnaPerson[];
-  }>("/api/tna/home", { year });
+  }>("/api/tna/home");
 
   if (!form && departments.length === 0)
     return (
@@ -177,6 +194,10 @@ async function MyDepartments() {
             </ul>
           )}
         </>
+      ) : closed ? (
+        <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <b>The {year} TNA is closed.</b> Nothing can be keyed in or changed now. If yours is not finished, please contact HR.
+        </p>
       ) : (
         <p className="mt-1 text-sm text-text-secondary">All done. Thank you. If something needs to change, ask HR to reopen it.</p>
       )}
@@ -190,7 +211,9 @@ async function MyDepartments() {
                 <p className="text-xs text-text-muted">
                   {d.status === "SUBMITTED"
                     ? `${d.items} training need(s) · submitted by ${d.keyedBy ?? "—"}`
-                    : `HR asked ${d.keyers.map((k) => k.staffName).join(" or ")} to key this in`}
+                    : closed
+                      ? "Not submitted before the TNA was closed"
+                      : `HR asked ${d.keyers.map((k) => k.staffName).join(" or ")} to key this in`}
                 </p>
               </div>
               <span className="flex items-center gap-3">
@@ -199,7 +222,7 @@ async function MyDepartments() {
                   href={`/tna/department/${d.departmentId}`}
                   className="rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
                 >
-                  {d.status === "SUBMITTED" ? "View" : "Open"}
+                  {d.status === "SUBMITTED" || closed ? "View" : "Open"}
                 </Link>
               </span>
             </div>
@@ -211,7 +234,7 @@ async function MyDepartments() {
         <div className="mt-6">
           {/* A different set of departments (some submitted or reopened) starts the form fresh. */}
           <DepartmentTnaForm
-            key={form.departments.map((d) => d.id).join("-")}
+            key={`${year}:${form.departments.map((d) => d.id).join("-")}`}
             form={form}
             year={year}
             readOnly={false}

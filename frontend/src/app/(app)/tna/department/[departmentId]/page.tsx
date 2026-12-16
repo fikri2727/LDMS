@@ -7,23 +7,32 @@ import { DepartmentTnaForm, TnaStatusBadge, type TnaFormModel, type TnaPerson, t
 import { fmtDate } from "@/lib/appraisal";
 
 /** One department's TNA: to read after it is submitted, and for HR to key in or reopen. */
-export default async function DepartmentTnaPage({ params }: { params: Promise<{ departmentId: string }> }) {
+export default async function DepartmentTnaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ departmentId: string }>;
+  searchParams: Promise<{ year?: string }>;
+}) {
   const departmentId = Number((await params).departmentId);
-  const year = new Date().getFullYear();
   const t = await api.get<{
+    year: number;
+    openYear: number;
+    open: boolean;
     form: TnaFormModel;
     status: TnaRowStatus;
     keyedBy: TnaPerson | null;
     submittedAt: Date | null;
     canReopen: boolean;
     trainingOptions: TnaTrainingOption[];
-  }>(`/api/tna/department/${departmentId}`, { year }, { on403: "/tna" });
+  }>(`/api/tna/department/${departmentId}`, { year: Number((await searchParams).year) || undefined }, { on403: "/tna" });
+  const { year, open } = t;
   const submitted = t.status === "SUBMITTED";
   const department = t.form.departments[0];
 
   return (
     <div>
-      <Link href="/tna" className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-4">
+      <Link href={year === t.openYear ? "/tna" : `/tna?year=${year}`} className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary mb-4">
         <ArrowLeft size={15} /> Back to TNA
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
@@ -39,8 +48,13 @@ export default async function DepartmentTnaPage({ params }: { params: Promise<{ 
         </div>
         <TnaStatusBadge status={t.status} />
       </div>
+      {!open && (
+        <p className="mb-6 rounded-xl border border-border bg-gray-50 px-4 py-3 text-sm text-text-secondary">
+          The {year} TNA is closed, so this can only be read.
+        </p>
+      )}
       {t.canReopen && <TnaReopen departmentId={departmentId} year={year} />}
-      <DepartmentTnaForm form={t.form} year={year} readOnly={submitted} options={t.trainingOptions} />
+      <DepartmentTnaForm form={t.form} year={year} readOnly={submitted || !open} options={t.trainingOptions} />
     </div>
   );
 }

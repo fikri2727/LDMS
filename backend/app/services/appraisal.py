@@ -12,7 +12,7 @@
 import copy
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -255,10 +255,13 @@ class Person:
 
 
 class Directory:
-    """Everyone working (not resigned) in the HR Master, with supervisor and Head of Division."""
+    """Everyone working (not resigned) in the HR Master, with supervisor and Head of Division.
+    Resigned staff are only found through record() and name(), for appraisals they already have."""
 
     def __init__(self, db: Session):
-        rows = db.scalars(select(EmployeeMaster).where(EmployeeMaster.status.is_distinct_from("Resigned"))).all()
+        everyone = db.scalars(select(EmployeeMaster)).all()
+        rows = [r for r in everyone if r.status != "Resigned"]
+        self._left = {r.employee_no: r for r in everyone if r.status == "Resigned"}
         raw = {r.employee_no: r for r in rows}
         ceo = next((r.employee_no for r in rows if (r.job_position or "").strip().upper() == CEO_POSITION), None)
         self.ceo = ceo
@@ -277,30 +280,52 @@ class Directory:
         self.people: dict[str, Person] = {}
         for r in rows:
             sup = None if r.employee_no == ceo else (r.supervisor_no if r.supervisor_no in raw else None)
-            self.people[r.employee_no] = Person(
-                no=r.employee_no,
-                name=r.full_name,
-                pos=r.job_position or "",
-                grade=r.job_grade or "",
-                dept=r.department or "",
-                sec=r.section or "",
-                loc=r.branch or "",
-                prob=(r.status or "") == "Probation",
-                sup=sup,
-                hod=head_of_division(r.employee_no) if sup else None,
-                in_appraisal=bool(r.in_appraisal),
-                joined=r.date_joined,
-            )
+            self.people[r.employee_no] = self._person(r, sup, head_of_division(r.employee_no) if sup else None)
+
+    @staticmethod
+    def _person(r: EmployeeMaster, sup: str | None, hod: str | None) -> Person:
+        return Person(
+            no=r.employee_no,
+            name=r.full_name,
+            pos=r.job_position or "",
+            grade=r.job_grade or "",
+            dept=r.department or "",
+            sec=r.section or "",
+            loc=r.branch or "",
+            prob=(r.status or "") == "Probation",
+            sup=sup,
+            hod=hod,
+            in_appraisal=bool(r.in_appraisal),
+            joined=r.date_joined,
+        )
 
     def get(self, no: str | None) -> Person | None:
         return self.people.get(no) if no else None
 
+    def record(self, no: str) -> Person:
+        """Anyone an appraisal is about, also after they resigned or were taken out of the HR Master."""
+        if p := self.people.get(no):
+            return p
+        if r := self._left.get(no):
+            return self._person(r, r.supervisor_no, None)
+        return Person(no=no, name="Not listed", pos="", grade="", dept="", sec="", loc="", prob=False, sup=None,
+                      hod=None, in_appraisal=False)
+
     def name(self, no: str | None) -> str:
-        p = self.get(no)
-        return p.name if p else ("Not listed" if no else "—")
+        return self.record(no).name if no else "—"
 
     def appraisees(self) -> list[Person]:
         return sorted((p for p in self.people.values() if p.appraisee), key=lambda p: p.name)
+
+
+# The staff details an approved appraisal keeps, whatever changes in the HR Master later.
+KEPT = ("name", "pos", "grade", "dept", "sec", "loc")
+
+
+def as_approved(p: Person, status: str, handled: dict | None) -> Person:
+    """The person as they were when the appraisal was approved."""
+    kept = (handled or {}).get("emp") if status == "done" else None
+    return replace(p, **{k: kept[k] for k in KEPT if k in kept}) if kept else p
 
 
 # ---------- Who does what ----------

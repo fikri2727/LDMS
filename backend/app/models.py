@@ -648,6 +648,17 @@ class TnaItem(Base):
     tna: Mapped[Tna] = relationship(back_populates="items")
 
 
+class TnaYear(Base):
+    """A TNA year HR opened. The last one opened is the current year (no rows = the calendar year); it is
+    keyed in until HR closes it."""
+
+    __tablename__ = "TnaYear"
+
+    year: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    opened_at: Mapped[datetime] = mapped_column("openedAt", DateTime, server_default=func.now(), default=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column("closedAt", DateTime)
+
+
 class TnaRepresentative(Base):
     """Who keys in a department's TNA, when HR chose someone. No rows = the HOD does."""
 

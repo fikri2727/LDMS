@@ -5,7 +5,16 @@ import json
 import pytest
 from sqlalchemy.orm import object_session
 
-from app.models import Department, Designation, Division, Gender, RoleType, User
+from app.models import (
+    Department,
+    Designation,
+    Division,
+    Gender,
+    RoleType,
+    TnaYear,
+    User,
+)
+from app.services.util import now_utc
 from tests.conftest import login_as as _login_as
 
 YEAR = 2033
@@ -21,6 +30,9 @@ def login_as(client, user):
 @pytest.fixture
 def co(db):
     """HOD heads A and B; C has no HOD. ANN and BOB work in A, OUT in C."""
+    TnaYear.__table__.create(db.connection(), checkfirst=True)
+    db.query(TnaYear).delete()
+    db.add(TnaYear(year=YEAR))  # the year HR has open
     div = Division(name="ZZ TNA DIV")
     db.add(div)
     db.flush()
@@ -171,6 +183,75 @@ def test_hr_chooses_who_keys_in(client, admin, co):
     client.put(a, json={"userIds": [co["HOD"].id]})  # just the HOD: back to normal
     assert listed("A") == (["ZZHOD"], False)
     assert client.post(SAVE, data=form(co["C"], item())).status_code == 200  # HR can key in any
+
+
+def test_new_year_keeps_the_old_one(client, db, admin, co):
+    A, url, nxt = co["A"], f"/api/tna/department/{co['A']}", {"year": YEAR + 1}
+    login_as(client, co["HOD"])
+    assert client.post(SAVE, data=form(A, item("OLD YEAR"))).status_code == 200
+    assert client.post("/api/tna/admin/year", json=nxt).status_code == 403
+
+    login_as(client, admin)
+    assert client.post("/api/tna/admin/year", json={"year": 1999}).status_code == 400
+    assert client.post("/api/tna/admin/year", json=nxt).status_code == 200
+
+    login_as(client, co["HOD"])  # starts empty in the new year; the old one is read-only
+    h = client.get("/api/tna/home").json()
+    assert h["year"] == YEAR + 1 and h["form"]["items"] == [] and h["departments"] == []
+    assert "closed" in client.post(SAVE, data=form(A, item())).json()["detail"]
+    assert client.post(SAVE, data={**form(A, item("NEW YEAR")), "year": str(YEAR + 1)}).status_code == 200
+
+    login_as(client, admin)
+    new, old = client.get("/api/tna/admin").json(), client.get("/api/tna/admin", params=Y).json()
+    assert new["year"] == new["openYear"] == old["openYear"] == YEAR + 1 and {YEAR, YEAR + 1} <= set(new["years"])
+    assert [i["training"] for i in old["reportItems"]] == ["OLD YEAR"] and [i["training"] for i in new["reportItems"]] == ["NEW YEAR"]
+    assert len(client.get("/api/tna/summary", params=Y).json()["items"]) == 1
+    d = client.get(url, params=Y).json()
+    assert d["status"] == "SUBMITTED" and d["canReopen"] is False and d["openYear"] == YEAR + 1
+    assert client.post(f"{url}/reopen", json={**Y, "note": "x"}).status_code == 400
+
+    assert client.post("/api/tna/admin/year", json=Y).status_code == 200  # HR can go back
+    assert client.get("/api/tna/admin").json()["year"] == YEAR and client.get(url).json()["canReopen"] is True
+
+
+def test_close_a_year_without_opening_another(client, db, admin, co):
+    A, url = co["A"], f"/api/tna/department/{co['A']}"
+    login_as(client, co["HOD"])
+    assert client.post(SAVE, data=form(A, item("HALF"), action="draft")).status_code == 200
+    assert client.post("/api/tna/admin/year/close").status_code == 403
+    login_as(client, admin)
+    assert client.post("/api/tna/admin/year/close").status_code == 200
+    assert client.post("/api/tna/admin/year/close").status_code == 400  # already closed
+    o = client.get("/api/tna/admin").json()
+    assert (o["year"], o["openYear"], o["closed"]) == (YEAR, YEAR, True) and YEAR + 1 not in o["years"]
+    assert [i["training"] for i in o["reportItems"]] == ["HALF"]  # drafts are still in the report
+
+    login_as(client, co["HOD"])
+    h = client.get("/api/tna/home").json()
+    assert h["closed"] and h["form"] is None and [d["status"] for d in h["departments"]] == ["DRAFT"]
+    d = client.get(url).json()
+    assert d["open"] is False
+    v = {A: d["form"]["departments"][0]["version"]}
+    for year in (YEAR, YEAR + 1):
+        assert "closed" in client.post(SAVE, data={**form(v, item()), "year": str(year)}).json()["detail"]
+
+    login_as(client, admin)  # open the same year again: carry on where they were
+    assert client.post("/api/tna/admin/year", json=Y).status_code == 200
+    login_as(client, co["HOD"])
+    h = client.get("/api/tna/home").json()
+    assert not h["closed"] and h["form"]["items"][0]["training"] == "HALF"
+    assert client.post(SAVE, data=form(v, item("DONE"))).status_code == 200
+
+
+def test_calendar_year_until_hr_opens_one(client, db, admin, co):
+    db.query(TnaYear).delete()
+    db.commit()
+    login_as(client, admin)
+    this = client.get("/api/tna/admin").json()["year"]
+    assert this == now_utc().year
+    client.post("/api/tna/admin/year", json={"year": this + 1})
+    o = client.get("/api/tna/admin").json()
+    assert o["openYear"] == this + 1 and this in o["years"]
 
 
 def test_catalogue(client, db, admin, co):

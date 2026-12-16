@@ -4,7 +4,7 @@ import { BarChart3, ClipboardCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { appraisalHref, fmt, fmtDate } from "@/lib/appraisal";
 import { PeerPicker, type PeerItem } from "@/components/appraisal/PeerPicker";
-import { SectionHead, StatusPill, type StaffRow } from "@/components/appraisal/ui";
+import { ScoreCell, SectionHead, StatusPill, type StaffRow } from "@/components/appraisal/ui";
 import { StaffTable } from "@/components/appraisal/StaffTable";
 import { TeamTable } from "@/components/appraisal/TeamTable";
 import { AutoTour } from "@/components/tutorial/AutoTour";
@@ -27,6 +27,8 @@ interface Home {
     | null
     | { none: true; reason: string }
     | (StaffRow & { none: false; type: string });
+  /** My own appraisals of earlier years. */
+  past: (StaffRow & { year: number })[];
   team: StaffRow[];
   division: StaffRow[];
   probation: { mine: StaffRow | null; staff: StaffRow[]; myPeers: PeerItem[]; peerRequests: PeerRequest[] };
@@ -166,10 +168,59 @@ function PeerRequests({ rows, probation }: { rows: PeerRequest[]; probation?: bo
   );
 }
 
+/** My own appraisals of earlier years: read only. */
+function PastAppraisals({ rows }: { rows: Home["past"] }) {
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+      <table className="w-full text-sm">
+        <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-text-muted">
+          <tr>
+            <th className="px-4 py-3 font-medium">Year</th>
+            <th className="px-4 py-3 font-medium">Appraiser</th>
+            <th className="px-4 py-3 font-medium">Status</th>
+            <th className="px-4 py-3 font-medium">Score</th>
+            <th className="px-4 py-3" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {rows.map((r) => (
+            <tr key={r.year}>
+              <td className="px-4 py-3 font-medium text-text-primary">{r.year}</td>
+              <td className="px-4 py-3 text-text-secondary">{r.appraiserName}</td>
+              <td className="px-4 py-3">
+                <StatusPill status={r.status} />
+              </td>
+              <td className="px-4 py-3">
+                <ScoreCell score={r.score} />
+              </td>
+              <td className="px-4 py-3 text-right whitespace-nowrap">
+                {r.canReport && (
+                  <Link
+                    href={appraisalHref(r.no, false, true, r.year)}
+                    className="mr-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
+                  >
+                    Report
+                  </Link>
+                )}
+                <Link
+                  href={appraisalHref(r.no, false, false, r.year)}
+                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-gray-50"
+                >
+                  View
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default async function AppraisalHome({ searchParams }: { searchParams: Promise<{ stay?: string }> }) {
   const h = await api.get<Home>("/api/appraisal/home");
   // HR admins with no appraisal work of their own (e.g. the System Administrator) go straight to HR admin.
-  const nothingHere = !h.mine && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0 && !h.probation.mine && h.probation.staff.length === 0 && h.probation.peerRequests.length === 0;
+  const nothingHere = !h.mine && h.past.length === 0 && h.team.length === 0 && h.division.length === 0 && h.peerRequests.length === 0 && !h.probation.mine && h.probation.staff.length === 0 && h.probation.peerRequests.length === 0;
   if (h.hr && nothingHere && (await searchParams).stay !== "1") redirect("/appraisal/admin");
   const year = h.cycle?.year;
 
@@ -314,6 +365,13 @@ export default async function AppraisalHome({ searchParams }: { searchParams: Pr
             </section>
           )}
         </>
+      )}
+
+      {h.past.length > 0 && (
+        <section>
+          <SectionHead eyebrow="Earlier years" title="My past appraisals" text="To read or print. They can't be changed." />
+          <PastAppraisals rows={h.past} />
+        </section>
       )}
     </div>
   );
