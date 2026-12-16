@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.forms import bad
@@ -636,6 +637,48 @@ def edit_master_row(db: Session, no: str, values: dict, editor: User) -> dict:
     summary = apply_plan(db, plan, editor, MANUAL_EDIT + no, note={"manualEdit": {"employeeNo": no, "changed": changed}})
     ldms = [c for u in summary["updates"] for c in u["changes"]]
     return {"changed": changed, "ldms": ldms, "warnings": summary["warnings"], "newInLdms": bool(summary["newStaff"])}
+
+
+def add_master_row(db: Session, employee_no: str, values: dict, editor: User) -> dict:
+    """HR adds one new employee by hand: saved in the master and added to LDMS, exactly as an upload of that one
+    row would. Whether they are in the appraisal follows the same rule as the upload."""
+    no = normalize_employee_no(employee_no)
+    if not re.fullmatch(r"\d{6}", no):
+        raise bad("Employee Number must be a number of up to 6 digits, e.g. 001234.")
+    if (m := db.get(EmployeeMaster, no)) is not None:
+        raise bad(f"{no} is already in the HR Master: {m.full_name} ({m.status}). Use the pencil on their row to edit them.")
+    row = dict.fromkeys(COLUMNS) | {"employee_no": no}
+    for key in EDIT_LABELS:
+        if key not in ("in_appraisal", "date_resigned"):
+            row[key] = _clean_edit(db, no, key, values.get(key))
+    if row["status"] == RESIGNED:
+        raise bad("A new employee must be Confirmed or Probation.")
+    for key in ("gender", "department", "employment_type", "category"):  # the last two decide who is in the appraisal
+        if not row[key]:
+            raise bad(f"{EDIT_LABELS[key]} is required.")
+    if not any(_squash(d).upper() == row["department"] for d in db.scalars(select(Department.name))):
+        raise bad(f'Department "{row["department"]}" is not in LDMS. Pick one from the list.')
+    # The number may belong to somebody who is only in LDMS: never turn one person into another.
+    user = db.scalar(select(User).where(User.staff_no == no))
+    if user and _squash(user.staff_name).casefold() != row["full_name"].casefold():
+        raise bad(f"{no} is already used in LDMS by {user.staff_name}. Check the number. If it is the same person, "
+                  "type the name exactly as it is in LDMS.")
+    row["in_appraisal"] = in_appraisal(row)
+
+    same_name = db.scalars(select(EmployeeMaster).where(EmployeeMaster.full_name == row["full_name"])).all()
+    warnings = [f"There is already a {s.full_name} in the HR Master: {s.employee_no} ({s.status}). Check it is not the same person."
+                for s in same_name]
+    if not row["supervisor_no"]:
+        warnings.append("No supervisor chosen: they have no appraisal and no PME evaluator until one is set.")
+    changed = {k: ["", _fmt(row[k])] for k in EDIT_LABELS if row[k] not in (None, "")}
+    try:
+        summary = apply_plan(db, build_plan(db, [row], editor), editor, MANUAL_EDIT + no,
+                             note={"manualEdit": {"employeeNo": no, "added": True, "changed": changed}})
+    except IntegrityError:  # somebody else added the same number at the same moment
+        db.rollback()
+        raise bad(f"{no} was just added by someone else. Refresh the page.")
+    return {"employeeNo": no, "fullName": row["full_name"], "inAppraisal": row["in_appraisal"],
+            "newInLdms": bool(summary["newStaff"]), "warnings": warnings + summary["warnings"]}
 
 
 def _fmt(v) -> str:

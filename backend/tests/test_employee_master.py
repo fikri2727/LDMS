@@ -332,3 +332,67 @@ def test_who_is_in_the_appraisal():
     for out in ({"job_position": "CONSULTANT"}, {"job_grade": "CONSULTANT", "job_position": "GOVERNMENT LIAISON"},
                 {"status": "Resigned"}, {"employment_type": "Interns"}, {"category": "Factory", "employment_type": "Contract"}):
         assert not in_appraisal({**row, **out})
+
+
+def test_hr_adds_one_employee(admin_client, db):
+    boss = pick_staff(db, 1)[0]
+    assert upload(admin_client, "apply", xlsx([row_for(boss)])).status_code == 200
+    dept = db.get(Department, boss.department_id)
+    db.query(EmployeeMaster).filter_by(employee_no="009991").delete()
+    db.query(User).filter_by(staff_no="009991").delete()
+    db.commit()
+
+    c = admin_client.get("/api/employee-master/new").json()
+    assert "Resigned" not in c["statuses"] and dept.name in c["departments"] and boss.staff_no in {s["no"] for s in c["supervisors"]}
+
+    good = {"full_name": " new   joiner ", "gender": "F", "department": dept.name, "status": "Probation", "job_position": "engineer",
+            "employment_type": "Permanent", "category": "Office", "supervisor_no": boss.staff_no, "work_email": "New@Tamco.com.my",
+            "date_joined": "2026-12-01", "in_appraisal": False, "hack": "x"}
+
+    def add(no="9991", **change):
+        return admin_client.post("/api/employee-master/new", json={"employeeNo": no, "values": {**good, **change}})
+
+    for change, text in (({"no": "12345678"}, "6 digits"), ({"no": ""}, "6 digits"), ({"full_name": " "}, "Full Name"), ({"gender": ""}, "Gender"), ({"category": ""}, "Category"),
+                         ({"department": ""}, "Department"), ({"department": "NO SUCH"}, "not in LDMS"), ({"status": "Resigned"}, "Confirmed or Probation"),
+                         ({"supervisor_no": "009991"}, "own supervisor"), ({"work_email": "x"}, "valid email"), ({"no": boss.staff_no}, "already in the HR Master")):
+        r = add(**change)
+        assert r.status_code == 400 and text in r.json()["detail"], (change, r.text)
+    assert db.get(EmployeeMaster, "009991") is None and db.query(User).filter_by(staff_no="009991").count() == 0
+
+    r = add()
+    assert r.status_code == 200, r.text
+    assert r.json() == {"employeeNo": "009991", "fullName": "NEW JOINER", "inAppraisal": True, "newInLdms": True, "warnings": []}
+    m, u = db.get(EmployeeMaster, "009991"), db.query(User).filter_by(staff_no="009991").one()
+    assert m.job_position == "ENGINEER" and m.status == "Probation" and m.in_appraisal and m.work_email == "new@tamco.com.my"
+    assert u.department_id == dept.id and u.supervisor_id == boss.id and u.password_is_default and u.gender.value == "FEMALE"
+    h = admin_client.get("/api/employee-master/edit/009991").json()["history"]
+    assert h[0]["changed"]["full_name"] == ["", "NEW JOINER"]
+    assert admin_client.get("/api/employee-master").json()["lastImport"]["fileName"] == "Master Data.xlsx"
+    assert "already in the HR Master: NEW JOINER" in add().json()["detail"]
+
+    # The same appraisal rule as the upload, and things to check are pointed out.
+    r = add(no="9992", job_grade="Consultant", supervisor_no="").json()
+    assert r["inAppraisal"] is False and any("009991" in w for w in r["warnings"]) and any("No supervisor" in w for w in r["warnings"])
+
+
+def test_adding_never_takes_over_someone_in_ldms(admin_client, db):
+    a = pick_staff(db, 1)[0]
+    db.query(EmployeeMaster).filter_by(employee_no=a.staff_no).delete()
+    db.commit()
+    values = {"full_name": "SOMEBODY ELSE", "gender": "M", "department": db.get(Department, a.department_id).name, "status": "Confirmed",
+              "employment_type": "Permanent", "category": "Office"}
+    name = a.staff_name
+    r = admin_client.post("/api/employee-master/new", json={"employeeNo": a.staff_no, "values": values})
+    assert r.status_code == 400 and name in r.json()["detail"]
+    r = admin_client.post("/api/employee-master/new", json={"employeeNo": a.staff_no, "values": {**values, "full_name": name.lower()}})
+    assert r.status_code == 200 and r.json()["newInLdms"] is False
+    db.refresh(a)
+    assert a.staff_name == name
+
+
+def test_only_hr_adds_staff(client, staff_user):
+    from tests.conftest import login_as
+
+    login_as(client, staff_user)
+    assert client.get("/api/employee-master/new").status_code == 403
+    assert client.post("/api/employee-master/new", json={"employeeNo": "9993", "values": {}}).status_code == 403

@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import { SortTh, sortRows, useColumnSort } from "@/components/appraisal/sort";
+import { EmployeeMasterAdd } from "./EmployeeMasterAdd";
 import { EmployeeMasterEdit } from "./EmployeeMasterEdit";
 
 export interface MasterRow {
@@ -64,6 +65,7 @@ function Badge({ on, yes, no }: { on: boolean; yes: string; no: string }) {
 export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("working");
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
   // Resigned staff stay in the master; they are only listed under "Resigned" (and "All").
@@ -115,6 +117,13 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
           ))}
         </div>
         <span className="text-sm text-text-muted">{filtered.length} employee(s)</span>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-primary-dark px-4 py-2 text-sm font-medium text-white hover:bg-primary"
+        >
+          <UserPlus size={16} /> Add staff
+        </button>
       </div>
 
       <div className="bg-surface rounded-2xl border border-border overflow-x-auto">
@@ -184,6 +193,7 @@ export function EmployeeMasterTable({ rows }: { rows: MasterRow[] }) {
           </tbody>
         </table>
       </div>
+      {adding && <EmployeeMasterAdd onClose={() => setAdding(false)} />}
       {editing && <EmployeeMasterEdit employeeNo={editing} onClose={() => setEditing(null)} />}
       {filtered.length > 500 && (
         <p className="text-xs text-text-muted mt-2">Showing the first 500. Search to narrow the list.</p>

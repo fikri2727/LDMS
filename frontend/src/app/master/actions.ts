@@ -93,6 +93,38 @@ export interface MasterEditResult {
   newInLdms?: boolean;
 }
 
+export type MasterChoices = Omit<MasterEditForm, "row" | "history">;
+
+export interface MasterAddResult {
+  error?: string;
+  employeeNo?: string;
+  fullName?: string;
+  inAppraisal?: boolean;
+  newInLdms?: boolean;
+  warnings?: string[];
+}
+
+/** HR Master: the lists for the Add staff dialog. */
+export async function loadMasterNew(): Promise<{ error?: string; form?: MasterChoices }> {
+  try {
+    return { form: await api.get<MasterChoices>("/api/employee-master/new") };
+  } catch (e) {
+    return { error: e instanceof ApiError ? e.message : "Could not open the form. Try again." };
+  }
+}
+
+/** HR Master: add one employee; they are added to LDMS too, like an upload of that one row. */
+export async function addMasterEmployee(employeeNo: string, values: Partial<MasterEditRow>): Promise<MasterAddResult> {
+  try {
+    const r = await api.post<MasterAddResult>("/api/employee-master/new", { employeeNo, values });
+    revalidatePath("/master");
+    revalidatePath("/staff");
+    return r;
+  } catch (e) {
+    return { error: e instanceof ApiError ? e.message : "Something went wrong. Try again." };
+  }
+}
+
 /** HR Master: one employee for the Edit dialog. */
 export async function loadMasterEdit(no: string): Promise<{ error?: string; form?: MasterEditForm }> {
   try {

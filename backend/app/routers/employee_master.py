@@ -16,7 +16,9 @@ from app.serialize import value
 from app.services.employee_master import (
     EDIT_LABELS,
     MANUAL_EDIT,
+    RESIGNED,
     STATUSES,
+    add_master_row,
     apply_decisions,
     apply_plan,
     build_plan,
@@ -106,26 +108,14 @@ async def apply(form: Form, db: DB, session: MasterAdmin):
     return apply_plan(db, apply_decisions(db, plan, decisions), session, name)
 
 
-@router.get("/edit/{no}")
-def edit_form(no: str, db: DB, _: MasterAdmin):
-    """One employee for the Edit dialog, the choices, and the last manual edits."""
-    m = db.get(EmployeeMaster, no)
-    if m is None:
-        raise bad("Employee not found in the HR Master.")
+def _choices(db: DB, no: str | None = None) -> dict:
+    """The lists of the Edit and Add dialogs."""
     rows = db.scalars(select(EmployeeMaster).order_by(EmployeeMaster.full_name)).all()
-    history = db.scalars(
-        select(EmployeeMasterImport)
-        .options(joinedload(EmployeeMasterImport.uploaded_by))
-        .where(EmployeeMasterImport.file_name == MANUAL_EDIT + no)
-        .order_by(EmployeeMasterImport.uploaded_at.desc())
-        .limit(10)
-    ).all()
 
     def distinct(attr):
         return sorted({getattr(r, attr) for r in rows if getattr(r, attr)})
 
     return {
-        "row": master_row_out(m),
         "labels": EDIT_LABELS,
         "statuses": list(STATUSES),
         "departments": sorted(d.name for d in db.scalars(select(Department)).all()),
@@ -135,8 +125,35 @@ def edit_form(no: str, db: DB, _: MasterAdmin):
         "supervisors": [
             {"no": r.employee_no, "name": r.full_name}
             for r in rows
-            if r.employee_no != no and r.status != "Resigned"
+            if r.employee_no != no and r.status != RESIGNED
         ],
+    }
+
+
+@router.get("/new")
+def new_form(db: DB, _: MasterAdmin):
+    """The choices of the Add staff dialog."""
+    c = _choices(db)
+    return c | {"statuses": [s for s in c["statuses"] if s != RESIGNED]}
+
+
+@router.get("/edit/{no}")
+def edit_form(no: str, db: DB, _: MasterAdmin):
+    """One employee for the Edit dialog, the choices, and the last manual edits."""
+    m = db.get(EmployeeMaster, no)
+    if m is None:
+        raise bad("Employee not found in the HR Master.")
+    history = db.scalars(
+        select(EmployeeMasterImport)
+        .options(joinedload(EmployeeMasterImport.uploaded_by))
+        .where(EmployeeMasterImport.file_name == MANUAL_EDIT + no)
+        .order_by(EmployeeMasterImport.uploaded_at.desc())
+        .limit(10)
+    ).all()
+
+    return {
+        "row": master_row_out(m),
+        **_choices(db, no),
         "history": [
             {
                 "at": value(h.uploaded_at),
@@ -152,6 +169,16 @@ def edit_form(no: str, db: DB, _: MasterAdmin):
 
 class EditIn(BaseModel):
     values: dict[str, Any]
+
+
+class AddIn(BaseModel):
+    employeeNo: str
+    values: dict[str, Any]
+
+
+@router.post("/new")
+def add_employee(body: AddIn, db: DB, session: MasterAdmin):
+    return add_master_row(db, body.employeeNo, body.values, session)
 
 
 @router.post("/edit/{no}")

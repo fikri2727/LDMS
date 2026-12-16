@@ -4,11 +4,11 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { History, Loader2, X } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { loadMasterEdit, saveMasterEdit, type MasterEditForm, type MasterEditResult, type MasterEditRow } from "@/app/master/actions";
+import { loadMasterEdit, saveMasterEdit, type MasterChoices, type MasterEditForm, type MasterEditResult, type MasterEditRow } from "@/app/master/actions";
 
-const input = "mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
+export const input = "mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
-function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
+export function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <label className={`block ${wide ? "sm:col-span-2" : ""}`}>
       <span className="text-xs font-medium text-text-muted">{label}</span>
@@ -27,6 +27,124 @@ function Suggest({ id, value, options, onChange }: { id: string; value: string; 
           <option key={o} value={o} />
         ))}
       </datalist>
+    </>
+  );
+}
+
+/** One of the values already in the master. */
+function Pick({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={input}>
+      <option value="">—</option>
+      {options.map((o) => (
+        <option key={o}>{o}</option>
+      ))}
+    </select>
+  );
+}
+
+/** The fields of one employee, for the Edit and the Add dialog. */
+export function MasterFields({
+  v,
+  form,
+  set,
+  adding = false,
+}: {
+  v: MasterEditRow;
+  form: MasterChoices;
+  set: (patch: Partial<MasterEditRow>) => void;
+  adding?: boolean;
+}) {
+  const label = (k: string) => form.labels[k] ?? k;
+  const req = (k: string) => label(k) + (adding ? " *" : "");
+  return (
+    <>
+      <Field label={req("full_name")} wide>
+        <input value={v.full_name} onChange={(e) => set({ full_name: e.target.value })} className={input} />
+      </Field>
+      <Field label={label("job_position")}>
+        <input value={v.job_position ?? ""} onChange={(e) => set({ job_position: e.target.value })} className={input} />
+      </Field>
+      <Field label={label("job_grade")}>
+        <input value={v.job_grade ?? ""} onChange={(e) => set({ job_grade: e.target.value })} className={input} />
+      </Field>
+      <Field label={req("department")}>
+        <select value={v.department ?? ""} onChange={(e) => set({ department: e.target.value })} className={input}>
+          <option value="">—</option>
+          {[...new Set([...(v.department ? [v.department] : []), ...form.departments])].map((d) => (
+            <option key={d} value={d}>
+              {d}
+              {!form.departments.includes(d) ? " (not in LDMS)" : ""}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={label("section")}>
+        <input value={v.section ?? ""} onChange={(e) => set({ section: e.target.value })} className={input} />
+      </Field>
+      <Field label={label("supervisor_no")} wide>
+        <div className="mt-1">
+          <SearchableSelect
+            name="supervisor"
+            value={v.supervisor_no ?? ""}
+            onChange={(x) => set({ supervisor_no: x })}
+            emptyLabel="— No supervisor —"
+            options={form.supervisors.map((s) => ({ value: s.no, label: `${s.name} (${s.no})` }))}
+          />
+        </div>
+      </Field>
+      <Field label={label("status")}>
+        <select value={v.status ?? ""} onChange={(e) => set({ status: e.target.value })} className={input}>
+          {form.statuses.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </Field>
+      {/* These two decide who is in the appraisal, so a new employee gets them from the list. */}
+      <Field label={req("employment_type")}>
+        {adding ? (
+          <Pick value={v.employment_type ?? ""} options={form.employmentTypes} onChange={(x) => set({ employment_type: x })} />
+        ) : (
+          <Suggest id="m-emp" value={v.employment_type ?? ""} options={form.employmentTypes} onChange={(x) => set({ employment_type: x })} />
+        )}
+      </Field>
+      <Field label={req("category")}>
+        {adding ? (
+          <Pick value={v.category ?? ""} options={form.categories} onChange={(x) => set({ category: x })} />
+        ) : (
+          <Suggest id="m-cat" value={v.category ?? ""} options={form.categories} onChange={(x) => set({ category: x })} />
+        )}
+      </Field>
+      <Field label={label("branch")}>
+        <Suggest id="m-br" value={v.branch ?? ""} options={form.branches} onChange={(x) => set({ branch: x })} />
+      </Field>
+      <Field label={label("date_joined")}>
+        <input type="date" value={v.date_joined} onChange={(e) => set({ date_joined: e.target.value })} className={input} />
+      </Field>
+      {!adding && (
+        <Field label={label("date_resigned")}>
+          <input
+            type="date"
+            value={v.date_resigned}
+            disabled={v.status !== "Resigned"}
+            onChange={(e) => set({ date_resigned: e.target.value })}
+            className={`${input} disabled:bg-gray-50`}
+          />
+        </Field>
+      )}
+      <Field label={label("work_email")}>
+        <input type="email" value={v.work_email ?? ""} onChange={(e) => set({ work_email: e.target.value })} className={input} />
+      </Field>
+      <Field label={req("gender")}>
+        <select value={v.gender ?? ""} onChange={(e) => set({ gender: e.target.value })} className={input}>
+          <option value="">—</option>
+          <option value="M">Male</option>
+          <option value="F">Female</option>
+        </select>
+      </Field>
+      <Field label={label("nationality")}>
+        <input value={v.nationality ?? ""} onChange={(e) => set({ nationality: e.target.value })} className={input} />
+      </Field>
     </>
   );
 }
@@ -132,81 +250,7 @@ export function EmployeeMasterEdit({ employeeNo, onClose }: { employeeNo: string
         ) : (
           <div className="p-6">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={label("full_name")} wide>
-                <input value={v.full_name} onChange={(e) => set({ full_name: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("job_position")}>
-                <input value={v.job_position ?? ""} onChange={(e) => set({ job_position: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("job_grade")}>
-                <input value={v.job_grade ?? ""} onChange={(e) => set({ job_grade: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("department")}>
-                <select value={v.department ?? ""} onChange={(e) => set({ department: e.target.value })} className={input}>
-                  <option value="">—</option>
-                  {[...new Set([...(v.department ? [v.department] : []), ...form.departments])].map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                      {!form.departments.includes(d) ? " (not in LDMS)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={label("section")}>
-                <input value={v.section ?? ""} onChange={(e) => set({ section: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("supervisor_no")} wide>
-                <div className="mt-1">
-                  <SearchableSelect
-                    name="supervisor"
-                    value={v.supervisor_no ?? ""}
-                    onChange={(x) => set({ supervisor_no: x })}
-                    emptyLabel="— No supervisor —"
-                    options={form.supervisors.map((s) => ({ value: s.no, label: `${s.name} (${s.no})` }))}
-                  />
-                </div>
-              </Field>
-              <Field label={label("status")}>
-                <select value={v.status ?? ""} onChange={(e) => set({ status: e.target.value })} className={input}>
-                  {form.statuses.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={label("employment_type")}>
-                <Suggest id="m-emp" value={v.employment_type ?? ""} options={form.employmentTypes} onChange={(x) => set({ employment_type: x })} />
-              </Field>
-              <Field label={label("category")}>
-                <Suggest id="m-cat" value={v.category ?? ""} options={form.categories} onChange={(x) => set({ category: x })} />
-              </Field>
-              <Field label={label("branch")}>
-                <Suggest id="m-br" value={v.branch ?? ""} options={form.branches} onChange={(x) => set({ branch: x })} />
-              </Field>
-              <Field label={label("date_joined")}>
-                <input type="date" value={v.date_joined} onChange={(e) => set({ date_joined: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("date_resigned")}>
-                <input
-                  type="date"
-                  value={v.date_resigned}
-                  disabled={v.status !== "Resigned"}
-                  onChange={(e) => set({ date_resigned: e.target.value })}
-                  className={`${input} disabled:bg-gray-50`}
-                />
-              </Field>
-              <Field label={label("work_email")}>
-                <input type="email" value={v.work_email ?? ""} onChange={(e) => set({ work_email: e.target.value })} className={input} />
-              </Field>
-              <Field label={label("gender")}>
-                <select value={v.gender ?? ""} onChange={(e) => set({ gender: e.target.value })} className={input}>
-                  <option value="">—</option>
-                  <option value="M">Male</option>
-                  <option value="F">Female</option>
-                </select>
-              </Field>
-              <Field label={label("nationality")}>
-                <input value={v.nationality ?? ""} onChange={(e) => set({ nationality: e.target.value })} className={input} />
-              </Field>
+              <MasterFields v={v} form={form} set={set} />
               <label className="flex items-center gap-2 self-end pb-2 text-sm">
                 <input type="checkbox" checked={v.in_appraisal} onChange={(e) => set({ in_appraisal: e.target.checked })} className="h-4 w-4" />
                 Include in Appraisal
