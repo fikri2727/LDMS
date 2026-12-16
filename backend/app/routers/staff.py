@@ -29,6 +29,7 @@ from app.models import (
 from app.rbac import can_manage_staff
 from app.security import DEFAULT_STAFF_PASSWORD, hash_password
 from app.serialize import ser, value
+from app.services import login_lock
 from app.services.attendance import participant_hours
 from app.services.elearning import module_hours_map
 from app.services.org import active_staff_options, division_tree, sync_department_hod
@@ -622,6 +623,7 @@ def reset_password(staff_id: int, db: DB, _: StaffAdmin):
         raise HTTPException(404, "Staff not found.")
     user.password = hash_password(DEFAULT_STAFF_PASSWORD)
     user.password_is_default = True
+    login_lock.clear(db, user.id)
     db.commit()
     return {"ok": True}
 

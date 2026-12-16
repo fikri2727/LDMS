@@ -22,6 +22,7 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.services import login_lock
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -58,8 +59,13 @@ def login(body: LoginIn, response: Response, db: DB):
         raise HTTPException(400, "Please enter your staff number and password.")
 
     user = db.scalar(select(User).options(joinedload(User.department)).where(User.staff_no == staff_no))
-    if user is None or user.status == StaffStatus.RESIGN or not verify_password(body.password, user.password):
+    if user is None or user.status == StaffStatus.RESIGN:
         raise HTTPException(401, "Invalid staff number or password.")
+    login_lock.check(db, user)
+    if not verify_password(body.password, user.password):
+        raise login_lock.wrong_password(db, user)
+    login_lock.clear(db, user.id)
+    db.commit()
 
     max_age = REMEMBER_MAX_AGE if body.remember else DEFAULT_MAX_AGE
     response.set_cookie(

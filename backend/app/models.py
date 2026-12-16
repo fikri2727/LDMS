@@ -245,6 +245,17 @@ class User(Base):
     supervisor: Mapped["User | None"] = relationship(foreign_keys=[supervisor_id], remote_side=[id])
 
 
+class LoginLock(Base):
+    """Wrong passwords in a row, and until when sign-in is locked (services/login_lock.py). No row = none."""
+
+    __tablename__ = "LoginLock"
+
+    user_id: Mapped[int] = mapped_column("userId", ForeignKey("User.id", ondelete="CASCADE"), primary_key=True, autoincrement=False)
+    wrong: Mapped[int] = mapped_column(Integer, default=0)
+    last_wrong_at: Mapped[datetime] = mapped_column("lastWrongAt", DateTime, server_default=func.now(), default=utcnow)
+    locked_until: Mapped[datetime | None] = mapped_column("lockedUntil", DateTime)
+
+
 # ---------- Public / Inhouse training ----------
 
 
