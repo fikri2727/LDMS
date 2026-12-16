@@ -8,6 +8,7 @@ from app.deps import DB, CurrentUser
 from app.forms import Form, bad, fdate, ffile, fint, fstr
 from app.models import (
     AttendanceStatus,
+    Department,
     Ojt,
     ParticipateOjt,
     RoleType,
@@ -128,6 +129,11 @@ def ojt_detail(ojt_id: int, db: DB, user: CurrentUser):
     out = ser(o)
     out["participants"] = ser(visible, {"user": True, "clerk": ("id", "staffNo", "staffName")})
     out["canManage"] = manage
+    # The participation keeps the department's code from the day it was keyed in; the report shows its name too.
+    codes = {p.department for p in visible if p.department}
+    names = dict(db.execute(select(Department.short_name, Department.name).where(Department.short_name.in_(codes))).all())
+    for row in out["participants"]:
+        row["departmentName"] = names.get(row["department"]) or row["department"]
 
     staff_options = []
     if manage:

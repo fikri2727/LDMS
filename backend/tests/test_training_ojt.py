@@ -3,7 +3,7 @@ from datetime import datetime
 
 from openpyxl import Workbook
 
-from app.models import Certificate, Designation, Ojt, ParticipateOjt, Participation, Pme, Training, User
+from app.models import Certificate, Department, Designation, Ojt, ParticipateOjt, Participation, Pme, Training, User
 from tests.conftest import login_as
 
 TRAINING_FORM = {
@@ -378,3 +378,20 @@ def test_ojt_mark_all_complete(admin_client, client, db, admin, staff_user):
     assert client.post(f"/api/checkin/ojt/{oid}/verify", json={"staffId": staff_no}).json().get("verified")
     assert client.post(f"/api/checkin/ojt/{oid}/survey", data={"staffNo": staff_no, **answers}).status_code == 200
     assert client.post(f"/api/checkin/ojt/{oid}/verify", json={"staffId": staff_no}).json().get("alreadyCompleted")
+
+
+def test_ojt_participants_show_department_name(admin_client, db, staff_user):
+    form = {"title": "dept name", "venue": "plant", "trainerType": "INTERNAL", "trainerName": "x",
+            "startDate": "2026-05-01", "endDate": "2026-05-01", "startTime": "09:00", "endTime": "12:00"}
+    oid = admin_client.post("/api/ojt", data=form).json()["id"]
+    admin_client.post(f"/api/ojt/{oid}/participants", data={"userId": str(staff_user.id)})
+    dept = db.query(Department).filter(Department.short_name.isnot(None)).first()
+    p = db.query(ParticipateOjt).filter_by(ojt_id=oid).one()
+
+    def shown():
+        return admin_client.get(f"/api/ojt/{oid}").json()["ojt"]["participants"][0]["departmentName"]
+
+    for code, want in ((dept.short_name, dept.name), ("OLD CODE", "OLD CODE"), (None, None)):
+        p.department = code
+        db.commit()
+        assert shown() == want
