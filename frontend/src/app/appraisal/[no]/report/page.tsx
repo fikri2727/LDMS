@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -18,11 +19,13 @@ import {
 import type { FormModel } from "@/components/appraisal/AppraisalForm";
 import { PrintButton } from "@/components/appraisal/PrintButton";
 
-const GREEN = "#2f8f4e";
+/** The blue of the TAMCO logo, and a darker step of it for the lines. */
+const BLUE = "#0b7bc0";
+const BLUE_DARK = "#075a8d";
 
 function Band({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mt-4 break-inside-avoid px-2 py-1 text-sm font-medium uppercase text-white" style={{ background: GREEN }}>
+    <div className="mt-4 break-inside-avoid px-2 py-1 text-sm font-medium uppercase text-white" style={{ background: BLUE }}>
       {children}
     </div>
   );
@@ -30,8 +33,8 @@ function Band({ children }: { children: React.ReactNode }) {
 function H2({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <hr className="mb-4 mt-6 border-t-2" style={{ borderColor: "#3f4f8f" }} />
-      <h2 className="mb-3 text-lg" style={{ color: GREEN }}>
+      <hr className="mb-4 mt-6 border-t-2" style={{ borderColor: BLUE_DARK }} />
+      <h2 className="mb-3 text-lg" style={{ color: BLUE }}>
         {children}
       </h2>
     </>
@@ -43,7 +46,7 @@ function Table({ head, rows }: { head: string[]; rows: (string | null | undefine
       <thead>
         <tr>
           {head.map((h, i) => (
-            <th key={i} className="border border-gray-700 px-2 py-1 text-left font-semibold text-white" style={{ background: GREEN }}>
+            <th key={i} className="border border-gray-700 px-2 py-1 text-left font-semibold text-white" style={{ background: BLUE }}>
               {h}
             </th>
           ))}
@@ -107,8 +110,9 @@ export default async function ReportPage({
       </div>
 
       <article className="mx-auto max-w-3xl bg-white p-8 text-[#141414] shadow-sm print:max-w-none print:p-0 print:shadow-none">
+        <Image src="/tamco-logo.png" alt="TAMCO" width={1024} height={305} priority unoptimized className="float-right mb-2 ml-4 h-10 w-auto" />
         {m.status !== "done" && <p className="mb-2 text-sm font-bold text-gray-500">Not final: {STATUS_LABEL[m.status]}</p>}
-        <h1 className="text-3xl" style={{ color: GREEN }}>
+        <h1 className="text-3xl" style={{ color: BLUE }}>
           {m.emp.name}
         </h1>
         <p className="mt-1 text-sm">
@@ -179,7 +183,7 @@ export default async function ReportPage({
         <H2>Personal Attributes and Core Competencies</H2>
         {BEHAVIOURS.map((b, i) => (
           <div key={b.name} className="break-inside-avoid">
-            <h3 className="mt-3 font-semibold" style={{ color: GREEN }}>
+            <h3 className="mt-3 font-semibold" style={{ color: BLUE }}>
               {b.name}
             </h3>
             <Table
@@ -197,7 +201,7 @@ export default async function ReportPage({
             ["Key development plans for the next 12 months", d.dev.plans],
           ]}
         />
-        <h2 className="mb-1 mt-5 text-lg" style={{ color: GREEN }}>
+        <h2 className="mb-1 mt-5 text-lg" style={{ color: BLUE }}>
           Performance Goals for Next Year
         </h2>
         <Table
@@ -225,6 +229,11 @@ export default async function ReportPage({
         ))}
 
         <H2>Approval</H2>
+        {d.comments.hod.trim() && (
+          <div className="mb-3">
+            <Table head={["", "Head of Division"]} rows={[["Comments", d.comments.hod]]} />
+          </div>
+        )}
         <p className="text-sm">
           {approved ? `Approved by ${approved.byName} on ${fmtDate(approved.at)}.` : "Not yet approved by the Head of Division."}
           {d.dates.review && (

@@ -29,6 +29,9 @@ export const RATING_COLORS: Record<number, string> = {
 };
 export const GOAL_COUNT = 5;
 export const DEV_GOAL_MAX = 5;
+/** Same minimums as backend/app/services/appraisal.py. */
+export const GOAL_MIN = 4;
+export const DEV_GOAL_MIN = 1;
 export const BEHAVIOURS = [
   {
     name: "Integrity & Accountability",
@@ -105,7 +108,7 @@ export interface AppraisalData {
   behav: Behav[];
   next: { h1: string; h2: string };
   dev: { summary: string; plans: string };
-  comments: { appraiser: string; appraisee: string };
+  comments: { appraiser: string; appraisee: string; hod: string };
   dates: { planning: string; review: string };
 }
 
@@ -171,7 +174,7 @@ export const fmt = (n: number, d = 2) => Number(n).toFixed(d);
 const trimNum = (n: number) => `${+n.toFixed(2)}`;
 
 /** What must be complete before a step (same messages as the backend). */
-export function actionChecks(action: string, d: AppraisalData, managersChosen: number, minManagers = 2): string[] {
+export function actionChecks(action: string, d: AppraisalData): string[] {
   const r = scoreOf(d);
   const titled = d.goals.filter((g) => g.goal.trim()).length;
   const weightedUntitled = d.goals.some((g) => Number(g.weight) > 0 && !g.goal.trim());
@@ -179,19 +182,18 @@ export function actionChecks(action: string, d: AppraisalData, managersChosen: n
   let out: (string | false)[] = [];
   if (action === "submit")
     out = [
-      titled < 3 && `Write at least 3 performance goals (you have ${titled}).`,
+      titled < GOAL_MIN && `Write a minimum of ${GOAL_MIN} performance goals (you have ${titled}).`,
       d.goals.some((g) => g.goal.trim() && !g.objective.trim()) && "Every goal needs an objective.",
       !r.weightOk && `Goal weights must total 100% (now ${wt}%).`,
       r.unrated > 0 && `Evaluate every weighted goal (${r.unrated} still to evaluate).`,
       weightedUntitled && "Every weighted goal needs a goal title.",
+      d.devGoals.filter((g) => g.goal.trim()).length < DEV_GOAL_MIN && `Write a minimum of ${DEV_GOAL_MIN} development goal.`,
       !r.behavComplete && `Rate all 5 behaviours in Part II (${5 - r.behavCount} still to rate).`,
-      managersChosen < minManagers &&
-        `Choose at least ${minManagers} managers for peer feedback (you have ${managersChosen}).`,
     ];
   else if (action === "toHod")
     out = [
       !r.weightOk && `Goal weights must total 100% (now ${wt}%).`,
-      r.goalCount < 3 && "Give at least 3 goals a weight.",
+      r.goalCount < GOAL_MIN && `Give a minimum of ${GOAL_MIN} goals a weight.`,
       r.unrated > 0 && `Evaluate every weighted goal (${r.unrated} still to evaluate).`,
       weightedUntitled && "Every weighted goal needs a goal title.",
       !r.behavComplete && `Rate all 5 behaviours (${5 - r.behavCount} still to rate).`,
@@ -200,7 +202,7 @@ export function actionChecks(action: string, d: AppraisalData, managersChosen: n
   else if (action === "approve")
     out = [
       !r.weightOk && `Goal weights must total 100% (now ${wt}%).`,
-      r.goalCount < 3 && "At least 3 goals need a weight.",
+      r.goalCount < GOAL_MIN && `A minimum of ${GOAL_MIN} goals need a weight.`,
       r.unrated > 0 && `Evaluate every weighted goal (${r.unrated} still to evaluate).`,
       !r.behavComplete && `Rate all 5 behaviours (${5 - r.behavCount} still to rate).`,
     ];

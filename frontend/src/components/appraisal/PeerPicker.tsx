@@ -84,7 +84,7 @@ export function PeerPicker({
       </p>
       <p className={`mt-1 text-xs font-medium ${need ? "text-amber-700" : "text-emerald-700"}`}>
         {need
-          ? `At least ${minManagers} managers are required. ${managers ? `${managers} chosen, ` : ""}${need} more needed.`
+          ? `At least ${minManagers} managers are needed (${managers} chosen).${canEdit ? " You can add them now or later." : ""}`
           : `✓ ${managers} manager${managers === 1 ? "" : "s"} chosen.`}
       </p>
 

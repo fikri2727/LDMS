@@ -22,7 +22,8 @@ from app.models import (
     RoleType,
     User,
 )
-from app.services.appraisal import Directory, compute_score, rating_for, today_my
+from app.routers.appraisal import normalize
+from app.services.appraisal import Directory, action_checks, compute_score, rating_for, today_my
 from tests.conftest import login_as
 
 CEO, HOD, APR, STF, MG1, MG2, INT = "T90001", "T90002", "T90003", "T90004", "T90005", "T90006", "T90007"
@@ -68,7 +69,8 @@ def as_(users, no) -> TestClient:
 
 def complete_form() -> dict:
     goals = [{"goal": f"Goal {i}", "objective": f"Objective {i}", "result": "Done", "weight": 20, "eval": "ON"} for i in range(5)]
-    return {"goals": goals, "behav": [{"rating": "S", "goals": "1, 2"} for _ in range(5)],
+    dev = [{"goal": "Learn SQL", "objective": "Pass the course", "result": "", "eval": None}]
+    return {"goals": goals, "devGoals": dev, "behav": [{"rating": "S", "goals": "1, 2"} for _ in range(5)],
             "next": {"h1": "Plan", "h2": ""}, "comments": {"appraisee": "Thanks", "appraiser": "HACK"}}
 
 
@@ -143,11 +145,9 @@ def test_full_workflow(db, company):
     a = db.query(Appraisal).one()
     assert a.data["comments"]["appraiser"] == "" and a.data["comments"]["appraisee"] == "Thanks"
 
-    # Peers: at least 2 managers before sending.
-    r = staff.post(f"/api/appraisal/form/{STF}/action", json={"action": "submit"})
-    assert r.status_code == 400 and any("managers" in e for e in r.json()["detail"]["errors"])
-    assert staff.put("/api/appraisal/peers", json={"peers": [MG1, MG2, STF, "NOPE"]}).json()["count"] == 2
+    # Peers can be chosen after sending.
     assert staff.post(f"/api/appraisal/form/{STF}/action", json={"action": "submit"}).status_code == 200
+    assert staff.put("/api/appraisal/peers", json={"peers": [MG1, MG2, STF, "NOPE"]}).json()["count"] == 2
     db.expire_all()
     assert a.status == "appraiser" and a.data["goals"][0]["selfEval"] == "ON"
 
@@ -155,10 +155,10 @@ def test_full_workflow(db, company):
     assert staff.put(f"/api/appraisal/form/{STF}", json={"data": complete_form()}).status_code == 403
     form = complete_form()
     form["goals"][0]["eval"] = "EX"
-    form["comments"] = {"appraiser": "Good year", "appraisee": "CHANGED BY APPRAISER"}
+    form["comments"] = {"appraiser": "Good year", "appraisee": "CHANGED BY APPRAISER", "hod": "NOT THE HOD"}
     assert apr.put(f"/api/appraisal/form/{STF}", json={"data": form}).status_code == 200
     db.expire_all()
-    assert a.data["comments"] == {"appraiser": "Good year", "appraisee": "Thanks"}
+    assert a.data["comments"] == {"appraiser": "Good year", "appraisee": "Thanks", "hod": ""}
 
     # Development plans are needed before the Head of Division.
     r = apr.post(f"/api/appraisal/form/{STF}/action", json={"action": "toHod"})
@@ -172,10 +172,11 @@ def test_full_workflow(db, company):
     assert staff.put(f"/api/appraisal/form/{STF}", json={"data": {"comments": {"appraisee": "Agreed"}}}).status_code == 200
     form["dates"] = {"planning": "2020-01-05", "review": "2020-12-01"}  # dates are automatic: ignored
     form["behav"][4]["rating"] = "D"
+    form["comments"]["hod"] = "Well done"
     assert hod.post(f"/api/appraisal/form/{STF}/action", json={"action": "approve", "data": form}).status_code == 200
     db.expire_all()
     assert a.status == "done" and (a.handled["appraiser"], a.handled["hod"], a.handled["emp"]["pos"]) == (APR, HOD, "EXECUTIVE") and a.approved_at
-    assert a.data["comments"]["appraisee"] == "Agreed"
+    assert a.data["comments"]["appraisee"] == "Agreed" and a.data["comments"]["hod"] == "Well done"
     assert a.data["dates"] == {"planning": today_my(), "review": today_my()}
     assert a.score_total == pytest.approx(compute_score(a.data["goals"], [b["rating"] for b in a.data["behav"]])["total"])
     assert db.query(AppraisalEvent).filter_by(appraisal_id=a.id).order_by(AppraisalEvent.id).all()[-1].verb.startswith("changed some ratings")
@@ -185,6 +186,25 @@ def test_full_workflow(db, company):
         assert c.put(f"/api/appraisal/form/{STF}", json={"data": form}).status_code == 403
     f = staff.get(f"/api/appraisal/form/{STF}").json()
     assert f["status"] == "done" and f["canReport"] and f["editable"] == []
+
+
+def test_minimum_goals():
+    """4 goals at every step; a development goal only when the staff member first sends it."""
+    ok = normalize(complete_form()) | {"dev": {"summary": "x", "plans": ""}}
+    assert action_checks("submit", ok) == []
+    no_dev = {**ok, "devGoals": [{"goal": " ", "objective": "", "result": "", "eval": None}]}
+    assert action_checks("submit", no_dev) == ["Write a minimum of 1 development goal."]
+    assert action_checks("toHod", no_dev) == action_checks("approve", no_dev) == []
+
+    def with_goals(weights):
+        goals = [{**g, "weight": w, "goal": g["goal"] if w else "", "eval": "ON"} for g, w in zip(ok["goals"], weights)]
+        return {**ok, "goals": goals}
+
+    assert action_checks("submit", with_goals([25, 25, 25, 25, None])) == []
+    three = with_goals([40, 30, 30, None, None])
+    assert action_checks("submit", three) == ["Write a minimum of 4 performance goals (you have 3)."]
+    assert action_checks("toHod", three) == ["Give a minimum of 4 goals a weight."]
+    assert action_checks("approve", three) == ["A minimum of 4 goals need a weight."]
 
 
 def test_peer_feedback(db, company):
@@ -351,9 +371,8 @@ def test_probation_follows_the_yearly_steps(db, on_probation):
     assert as_(on_probation, MG2).get(url, params=P).status_code == 403
     assert apr.put(url, params=P, json={"data": complete_form()}).status_code == 403  # only the staff member starts it
 
-    # 1. Staff: the form, and peers with at least 2 managers.
-    r = staff.post(f"{url}/action", params=P, json={"action": "submit", "data": complete_form()})
-    assert r.status_code == 400 and any("managers" in e for e in r.json()["detail"]["errors"])
+    # 1. Staff: the form, and peers.
+    assert staff.put(url, params=P, json={"data": complete_form()}).status_code == 200
     assert staff.put("/api/appraisal/peers", params=P, json={"peers": [MG1, MG2]}).json()["count"] == 2
     assert staff.put("/api/appraisal/peers", json={"peers": [MG1]}).status_code == 400  # the yearly cycle is closed
     assert [x["no"] for x in hr.get("/api/appraisal/home").json()["probation"]["peerRequests"]] == [STF]

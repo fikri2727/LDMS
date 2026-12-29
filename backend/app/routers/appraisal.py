@@ -220,10 +220,6 @@ def require_cycle(cycle: AppraisalCycle | None, writing: bool = False) -> Apprai
     return cycle
 
 
-def managers_chosen(db: Session, d: Directory, cycle_id: int, emp_no: str) -> int:
-    return sum(1 for x in peers_of(db, cycle_id, emp_no) if (pp := d.get(x.peer_no)) and pp.manager)
-
-
 def normalize(data: dict) -> dict:
     """Older or partial records get every field the form needs."""
     base = blank_data()
@@ -478,7 +474,7 @@ def do_action(no: str, body: ActionIn, db: DB, user: CurrentUser, kind: Kind = "
     if a.status != frm or owner_no(a.status, p) != user.staff_no:
         raise HTTPException(403, "It's not your turn to do this step.")
     note = body.note.strip()[:2000]
-    errors = action_checks(body.action, a.data, managers_chosen(db, d, a.cycle_id, p.no))
+    errors = action_checks(body.action, a.data)
     if need_note and not note:
         errors.append("Write a note saying what needs to change.")
     if errors:
@@ -731,7 +727,7 @@ def export(db: DB, user: HrUser, kind: Kind = "yearly", year: int | None = None)
     for b in BEHAVIOURS:
         head += [b, f"{b} - linked goals"]
     head += ["Next year Jan-Jun", "Next year Jul-Dec", "Strengths and development areas", "Development plans",
-             "Appraiser comment", "Appraisee comment", "Peers chosen", "Peers answered"]
+             "Appraiser comment", "Appraisee comment", "Head of Division comment", "Peers chosen", "Peers answered"]
 
     rows = []
     for p, a in people:
@@ -743,7 +739,7 @@ def export(db: DB, user: HrUser, kind: Kind = "yearly", year: int | None = None)
                a.type if a else type_for(p, cycle),
                (p.joined.strftime("%Y-%m-%d") if p.joined else None) if prob else cycle.year, who["sup"], d.name(who["sup"]), who["hod"], d.name(who["hod"]),
                STATUS_LABEL[st],
-               round(r["goalsScore"], 2) if r else None, round(r["behavUsed"], 3) if r else None,
+               round(r["goalsScore"], 2) if r else None, round(r["behavUsed"], 2) if r else None,
                r["total"] if r else None, r["rating"]["n"] if r else None, r["rating"]["label"] if r else None,
                data["dates"]["planning"] if data else None, data["dates"]["review"] if data else None,
                a.approved_at.strftime("%Y-%m-%d") if a and a.approved_at else None,
@@ -761,6 +757,7 @@ def export(db: DB, user: HrUser, kind: Kind = "yearly", year: int | None = None)
         row += [data["next"]["h1"] if data else None, data["next"]["h2"] if data else None,
                 data["dev"]["summary"] if data else None, data["dev"]["plans"] if data else None,
                 data["comments"]["appraiser"] if data else None, data["comments"]["appraisee"] if data else None,
+                data["comments"]["hod"] if data else None,
                 len(chosen), sum(1 for x in chosen if x.submitted_at)]
         rows.append(row)
 

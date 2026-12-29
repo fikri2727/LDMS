@@ -35,6 +35,8 @@ RATINGS = [
 ]
 GOAL_COUNT = 5
 DEV_GOAL_MAX = 5
+GOAL_MIN = 4  # goals each appraisal needs; same number in frontend/src/lib/appraisal.ts
+DEV_GOAL_MIN = 1
 BEHAVIOURS = [
     "Integrity & Accountability",
     "Communication & Collaboration",
@@ -109,7 +111,7 @@ def blank_data() -> dict:
         "behav": [{"rating": None, "goals": ""} for _ in BEHAVIOURS],
         "next": {"h1": "", "h2": ""},
         "dev": {"summary": "", "plans": ""},
-        "comments": {"appraiser": "", "appraisee": ""},
+        "comments": {"appraiser": "", "appraisee": "", "hod": ""},
         "dates": {"planning": "", "review": ""},
     }
 
@@ -148,7 +150,7 @@ STATUS = {
     "appraiser": {"label": "With appraiser", "step": 2, "owner": "appraiser",
                   "edit": {"goalText", "weights", "eval", "behav", "dev", "cAppraiser"}},
     "hod": {"label": "With Head of Division", "step": 3, "owner": "hod",
-            "edit": {"goalText", "weights", "eval", "behav", "dev"}},
+            "edit": {"goalText", "weights", "eval", "behav", "dev", "cHod"}},
     "done": {"label": "Completed", "step": 4, "owner": None, "edit": set()},
 }
 STATUS_LABEL = {"none": "Not started", **{k: v["label"] for k, v in STATUS.items()}}
@@ -212,6 +214,7 @@ def merge_data(stored: dict, incoming: dict, groups: set[str]) -> dict:
     put("dev", "plans", "dev")
     put("comments", "appraiser", "cAppraiser")
     put("comments", "appraisee", "cAppraisee")
+    put("comments", "hod", "cHod")
     # "dates" are never typed in: see _save (planning) and apply_snapshots (review discussion).
     return out
 
@@ -407,28 +410,28 @@ ANSWER_LABEL = {**FREQ, **RESULT}
 # ---------- Workflow steps ----------
 
 
-def action_checks(action: str, data: dict, managers_chosen: int) -> list[str]:
-    """What must be complete before a step. Same messages as the prototype."""
+def action_checks(action: str, data: dict) -> list[str]:
+    """What must be complete before a step. Peers are not checked: staff can choose them later."""
     r = score_of(data)
     goals = data["goals"]
     titled = sum(1 for g in goals if g["goal"].strip())
     wt = f"{round(r['weightTotal'], 2):g}"
     weighted_untitled = any(_num(g["weight"]) > 0 and not g["goal"].strip() for g in goals)
     if action == "submit":
+        dev_titled = sum(1 for g in data.get("devGoals") or [] if g["goal"].strip())
         out = [
-            titled < 3 and f"Write at least 3 performance goals (you have {titled}).",
+            titled < GOAL_MIN and f"Write a minimum of {GOAL_MIN} performance goals (you have {titled}).",
             any(g["goal"].strip() and not g["objective"].strip() for g in goals) and "Every goal needs an objective.",
             not r["weightOk"] and f"Goal weights must total 100% (now {wt}%).",
             r["unrated"] > 0 and f"Evaluate every weighted goal ({r['unrated']} still to evaluate).",
             weighted_untitled and "Every weighted goal needs a goal title.",
+            dev_titled < DEV_GOAL_MIN and f"Write a minimum of {DEV_GOAL_MIN} development goal.",
             not r["behavComplete"] and f"Rate all 5 behaviours in Part II ({5 - r['behavCount']} still to rate).",
-            managers_chosen < PEER_MIN_MANAGERS
-            and f"Choose at least {PEER_MIN_MANAGERS} managers for peer feedback (you have {managers_chosen}).",
         ]
     elif action == "toHod":
         out = [
             not r["weightOk"] and f"Goal weights must total 100% (now {wt}%).",
-            r["goalCount"] < 3 and "Give at least 3 goals a weight.",
+            r["goalCount"] < GOAL_MIN and f"Give a minimum of {GOAL_MIN} goals a weight.",
             r["unrated"] > 0 and f"Evaluate every weighted goal ({r['unrated']} still to evaluate).",
             weighted_untitled and "Every weighted goal needs a goal title.",
             not r["behavComplete"] and f"Rate all 5 behaviours ({5 - r['behavCount']} still to rate).",
@@ -437,7 +440,7 @@ def action_checks(action: str, data: dict, managers_chosen: int) -> list[str]:
     elif action == "approve":
         out = [
             not r["weightOk"] and f"Goal weights must total 100% (now {wt}%).",
-            r["goalCount"] < 3 and "At least 3 goals need a weight.",
+            r["goalCount"] < GOAL_MIN and f"A minimum of {GOAL_MIN} goals need a weight.",
             r["unrated"] > 0 and f"Evaluate every weighted goal ({r['unrated']} still to evaluate).",
             not r["behavComplete"] and f"Rate all 5 behaviours ({5 - r['behavCount']} still to rate).",
         ]

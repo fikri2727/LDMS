@@ -11,7 +11,9 @@ import {
   BEHAV_POINTS,
   BEHAVIOURS,
   DEV_GOAL_MAX,
+  DEV_GOAL_MIN,
   GOAL_LABELS,
+  GOAL_MIN,
   GOAL_POINTS,
   PEER_QS,
   PRIMARY_ACTIONS,
@@ -81,13 +83,14 @@ const ALLOC_COLORS = ["#104281", "#1c5cab", "#2a78d6", "#5598e7", "#86b6ef"];
 function stepForMsg(m: string) {
   const at = (l: string) => WIZ.findIndex((w) => w.label === l);
   if (/behaviour/i.test(m)) return at("Behaviours");
-  if (/peer feedback/.test(m)) return at("Peers");
   if (/development plans/.test(m)) return at("Plans");
   return at("Goals");
 }
 
 const inputCls =
   "w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary disabled:bg-gray-50 disabled:text-text-secondary";
+/** Writing boxes: roomy from the start, and they grow with the text where the browser supports it. */
+const areaCls = `${inputCls} min-h-36 leading-relaxed [field-sizing:content]`;
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
@@ -232,7 +235,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
     });
 
   const mainAction = model.actions.find((a) => PRIMARY_ACTIONS.has(a.id));
-  const missing = mainAction ? actionChecks(mainAction.id, data, managers, model.peerMinManagers) : [];
+  const missing = mainAction ? actionChecks(mainAction.id, data) : [];
 
   function goStep(i: number) {
     setStep(i);
@@ -242,7 +245,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
   async function runAction(id: string, needNote: boolean) {
     const label = ACTION_LABEL[id];
     setActErrors([]);
-    const checks = PRIMARY_ACTIONS.has(id) ? actionChecks(id, data, managers, model.peerMinManagers) : [];
+    const checks = PRIMARY_ACTIONS.has(id) ? actionChecks(id, data) : [];
     if (needNote && !note.trim()) checks.push("Write a note saying what needs to change.");
     if (checks.length) {
       setActErrors(checks);
@@ -439,11 +442,11 @@ export function AppraisalForm({ model }: { model: FormModel }) {
       <nav className="mt-5 flex gap-1 overflow-x-auto rounded-2xl border border-border bg-surface p-1" aria-label="Appraisal steps">
         {WIZ.map((w, i) => {
           const done =
-            (w.label === "Goals" && r.weightOk && r.goalCount >= 3 && !r.unrated) ||
+            (w.label === "Goals" && r.weightOk && r.goalCount >= GOAL_MIN && !r.unrated && (model.step > 1 || data.devGoals.some((g) => g.goal.trim()))) ||
             (w.label === "Behaviours" && r.behavComplete) ||
             (w.label === "Next year" && !!(data.next.h1.trim() || data.next.h2.trim())) ||
             (w.label === "Plans" && !!(data.dev.summary.trim() || data.dev.plans.trim())) ||
-            (w.label === "Comments" && !!(data.comments.appraisee.trim() || data.comments.appraiser.trim())) ||
+            (w.label === "Comments" && !!(data.comments.appraisee.trim() || data.comments.appraiser.trim() || data.comments.hod.trim())) ||
             (w.label === "Peers" && managers >= model.peerMinManagers) ||
             (w.label === "Finish" && model.status === "done");
           return (
@@ -513,7 +516,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
             <Card
               part="Part I - Performance goals for current year performance period"
               title="Goals"
-              text="Write at least 3 goals. Their weights must add up to 100%. Goals make up 60% of the score."
+              text={`Write a minimum of ${GOAL_MIN} goals. Their weights must add up to 100%. Goals make up 60% of the score.`}
             >
               <div className="sticky top-16 z-10 -mx-5 mb-4 border-b border-border bg-surface/95 px-5 py-3 backdrop-blur">
                 <div className="mb-1 flex items-center justify-between text-xs">
@@ -568,20 +571,20 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                       <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <Field label="Objective (measurable, realistic, time-bound)">
                           <textarea
-                            rows={2}
+                            rows={6}
                             value={g.objective}
                             disabled={!can.has("goalText")}
                             onChange={(e) => setGoal(i, "objective", e.target.value)}
-                            className={inputCls}
+                            className={areaCls}
                           />
                         </Field>
                         <Field label="Result achieved vs. success criteria">
                           <textarea
-                            rows={2}
+                            rows={6}
                             value={g.result}
                             disabled={!can.has("goalText")}
                             onChange={(e) => setGoal(i, "result", e.target.value)}
-                            className={inputCls}
+                            className={areaCls}
                           />
                         </Field>
                       </div>
@@ -613,7 +616,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                         </Field>
                         <div>
                           <span className="mb-1 block text-xs font-medium text-text-secondary">
-                            Evaluation {g.eval && <span className="text-text-muted">· score {+pts.toFixed(2)}% of {w}%</span>}
+                            Evaluation {g.eval && <span className="text-text-muted">· score {fmt(pts)}% of {w}%</span>}
                           </span>
                           <Choices
                             name={`g${i}`}
@@ -643,7 +646,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
             <Card
               part="Development goals · no weight, not part of the score"
               title="Development goals"
-              text="Goals for the staff member's own growth, such as skills, training or certifications. Up to 5."
+              text={`Goals for the staff member's own growth, such as skills, training or certifications. Write a minimum of ${DEV_GOAL_MIN}, up to ${DEV_GOAL_MAX}.`}
             >
               <div className="space-y-4">
                 {data.devGoals.map((g, i) => (
@@ -683,7 +686,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                       {(["objective", "result"] as const).map((k) => (
                         <Field key={k} label={k === "objective" ? "Objective (measurable, realistic, time-bound)" : "Result achieved vs. success criteria"}>
                           <textarea
-                            rows={2}
+                            rows={6}
                             value={g[k]}
                             disabled={!can.has("goalText")}
                             onChange={(e) =>
@@ -692,7 +695,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                                 return d;
                               })
                             }
-                            className={inputCls}
+                            className={areaCls}
                           />
                         </Field>
                       ))}
@@ -804,7 +807,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
               })}
             </div>
             <p className="mt-4 text-sm text-text-secondary">
-              Rated <b>{r.behavCount} / 5</b> · Behaviours score <b className="tabular-nums text-text-primary">{fmt(r.behavScore, 3)}</b> / 100
+              Rated <b>{r.behavCount} / 5</b> · Behaviours score <b className="tabular-nums text-text-primary">{fmt(r.behavScore)}</b> / 100
               {!r.behavComplete && <span className="ml-2 text-amber-700">Behaviours score 0 until all 5 are rated.</span>}
             </p>
           </Card>
@@ -833,7 +836,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     </tr>
                     <tr>
                       <td className="px-4 py-2">Behaviours evaluation (Part II)</td>
-                      <td className="px-4 py-2 text-right">{fmt(r.behavUsed, 3)}</td>
+                      <td className="px-4 py-2 text-right">{fmt(r.behavUsed)}</td>
                       <td className="px-4 py-2 text-right">40%</td>
                       <td className="px-4 py-2 text-right">{fmt(r.behavPart)}</td>
                     </tr>
@@ -873,7 +876,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
             <ul className="mt-5 space-y-1.5 text-sm">
               {[
                 r.weightOk ? ["ok", "Goal weights total 100%."] : ["bad", `Goal weights total ${total}%. They must total 100%, so this score is not final.`],
-                r.goalCount >= 3 ? ["ok", `${r.goalCount} goals have a weight.`] : ["warn", `Only ${r.goalCount} goal(s) have a weight. The form asks for at least 3.`],
+                r.goalCount >= GOAL_MIN ? ["ok", `${r.goalCount} goals have a weight.`] : ["warn", `Only ${r.goalCount} goal(s) have a weight. The form asks for a minimum of ${GOAL_MIN}.`],
                 r.unrated === 0 ? ["ok", "Every weighted goal has an evaluation."] : ["warn", `${r.unrated} weighted goal(s) have no evaluation and score 0.`],
                 r.behavComplete ? ["ok", "All 5 behaviours rated."] : ["bad", `${r.behavCount} of 5 behaviours rated. Behaviours score 0 until all 5 are rated.`],
               ].map(([c, t]) => (
@@ -897,7 +900,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     value={data.next[k]}
                     disabled={!can.has("next")}
                     onChange={(e) => update((d) => ({ ...d, next: { ...d.next, [k]: e.target.value } }))}
-                    className={inputCls}
+                    className={areaCls}
                   />
                 </Field>
               ))}
@@ -916,7 +919,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     value={data.dev[k]}
                     disabled={!can.has("dev")}
                     onChange={(e) => update((d) => ({ ...d, dev: { ...d.dev, [k]: e.target.value } }))}
-                    className={inputCls}
+                    className={areaCls}
                   />
                 </Field>
               ))}
@@ -926,7 +929,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
 
         {/* Part VI */}
         {step === 6 && (
-          <Card part="Part VI - Comments" title="Comments" text="The appraisee's comment is optional.">
+          <Card part="Part VI - Comments" title="Comments" text="The appraisee's and Head of Division's comments are optional.">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Appraiser">
                 <textarea
@@ -934,7 +937,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                   value={data.comments.appraiser}
                   disabled={!can.has("cAppraiser")}
                   onChange={(e) => update((d) => ({ ...d, comments: { ...d.comments, appraiser: e.target.value } }))}
-                  className={inputCls}
+                  className={areaCls}
                 />
               </Field>
               <Field label="Appraisee (optional)">
@@ -943,7 +946,16 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                   value={data.comments.appraisee}
                   disabled={!can.has("cAppraisee")}
                   onChange={(e) => update((d) => ({ ...d, comments: { ...d.comments, appraisee: e.target.value } }))}
-                  className={inputCls}
+                  className={areaCls}
+                />
+              </Field>
+              <Field label="Head of Division (optional)">
+                <textarea
+                  rows={6}
+                  value={data.comments.hod}
+                  disabled={!can.has("cHod")}
+                  onChange={(e) => update((d) => ({ ...d, comments: { ...d.comments, hod: e.target.value } }))}
+                  className={areaCls}
                 />
               </Field>
             </div>
@@ -955,7 +967,7 @@ export function AppraisalForm({ model }: { model: FormModel }) {
           <Card
             title="Peer feedback"
             part="Not part of the score"
-            text={`Choose up to ${model.peerMax} colleagues, including at least ${model.peerMinManagers} managers. Each answers 6 short questions.`}
+            text={`Choose up to ${model.peerMax} colleagues, including at least ${model.peerMinManagers} managers. Each answers 6 short questions. This can be done later, even after the appraisal is sent.`}
           >
             <PeerPicker
               peers={peers}
@@ -1071,6 +1083,26 @@ export function AppraisalForm({ model }: { model: FormModel }) {
                     <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                       ✓ Everything needed is filled in. Score: <b>{fmt(r.total)}</b>, {r.rating.label}.
                     </p>
+                  )}
+                  {mainAction?.id === "submit" && managers < model.peerMinManagers && (
+                    <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-800">
+                      Peer feedback: you have chosen {managers} of {model.peerMinManagers} managers. You can send now and choose them later in{" "}
+                      <button type="button" onClick={() => goStep(WIZ.findIndex((w) => w.label === "Peers"))} className="font-semibold underline">
+                        Peers
+                      </button>
+                      .
+                    </p>
+                  )}
+                  {can.has("cHod") && (
+                    <Field label="Head of Division's comment (optional)" hint="Kept in the appraisal and shown in the report.">
+                      <textarea
+                        rows={5}
+                        value={data.comments.hod}
+                        onChange={(e) => update((d) => ({ ...d, comments: { ...d.comments, hod: e.target.value } }))}
+                        placeholder="Your comment on this staff member's performance"
+                        className={areaCls}
+                      />
+                    </Field>
                   )}
                   <Field label={`Note (optional${model.actions.some((a) => a.needNote) ? ", needed when sending back" : ""})`}>
                     <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="A short message for the next person" className={inputCls} />
